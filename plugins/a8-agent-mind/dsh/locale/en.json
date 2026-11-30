@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "A8 Agent Mind governance",
+    "description": "Brings the a8-agent-mind skills and red lines into DeepSeek Harness: the eleven skills join every session catalog, one compact rules section rides in the system prompt, and /a8-commit keeps the commit gate.",
+    "detail": "docs/DETAIL.md"
+  }
+}

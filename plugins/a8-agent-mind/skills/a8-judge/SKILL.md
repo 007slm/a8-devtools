@@ -34,14 +34,14 @@ description: "通用语义架构红线裁判技能。作为 /a8-commit 提交前
 
 ---
 
-- **核心职责分明**：`arch-judge` 具备完整的 `run_command` / `read_file` / `search_web` 等工具自由（不设只读工具阉割限制），可自主运行路由脚本、检索调用链与通读 `docs/`；`judge_router.py` 与 `decisions_client.py` 仅作为辅助初筛工具。
+- **核心职责分明**：`arch-judge` 具备完整的 shell、读文件、检索与联网工具自由（不设只读工具阉割限制），可自主运行路由脚本、检索调用链与通读 `docs/`；`judge_router.py` 与 `decisions_client.py` 仅作为辅助初筛工具。
 
 ## 执行协议与指引
 
 ### 步骤 1（首选路径）：调度具备完整工具自由的 `arch-judge` 子代理终审
-调用 `invoke_subagent(TypeName="arch-judge", ...)`，让其自主完成：
+调用子代理（DSH 用 `subagent`；Antigravity 用 `invoke_subagent(TypeName="arch-judge", ...)`），让其自主完成：
 1. 运行 `py -3 <plugin_dir>/skills/a8-judge/scripts/judge_router.py <workspace_dir>`（可带 `--paths`），拿到 `changed_files` 与 `relevant_docs`；
-2. 通读 `AGENTS.md`、`relevant_docs` 指向的 `docs/*.md`、相关完整源码文件与调用链（自由使用 `read_file` / `run_command` 搜索求证）；
+2. 通读 `AGENTS.md`、`relevant_docs` 指向的 `docs/*.md`、相关完整源码文件与调用链（自由使用读文件与 shell 工具搜索求证）；
 3. 自主运行 `decisions_client.py` 作为先验概率参考；若其与 `docs/` 或代码全貌存在认知偏差，以 `docs/` 与调用链物理事实为准独立裁决。
 
 ### 步骤 2（底层脚本参考）：路由与 Decisions API 初筛命令

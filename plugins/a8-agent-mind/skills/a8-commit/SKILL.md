@@ -15,7 +15,7 @@ description: "面向用户主动触发的标准化 Git 提交与强制前置质�
 2. **默认全量强制，仅用户显式传 `fast` 可跳过 Step 3 语义红线审查**：
    - 默认 `/a8-commit` 必须完整走完下文 6 步流水线；一旦确定性门禁失败或语义红线判 `VIOLATED`，**强制阻断本次提交**，必须修完并复检通过后再提交。
    - 仅当用户显式附带 `fast` / `--fast` / 「快速提交」（如 `/a8-commit fast`、`/a8-commit fast nopush`）时，仅跳过 **Step 3 三段式红线语义审查**（`judge_router` / Decisions API / `arch-judge`），省去纯文档、紧急小修或刚审完二次提交的耗时与 Token；**Step 1 敏文件/无关改动拦截、Step 2 仓内确定性编译与 Lint 门禁、Step 4 文档核验、Step 5 无署名提交与 Step 6 水位同步依然强制执行**。**严禁 AI 在用户未显式要求时擅自启用 `fast`**。
-3. **纯净直通、有风险必停步**：工作区全部为当前任务干净变更且全部前置检查通过时，**直接按模板完成提交与推送并汇报，无需再问一遍**；但命中以下任一情形必须先停步调用 `ask_question` 确认：
+3. **纯净直通、有风险必停步**：工作区全部为当前任务干净变更且全部前置检查通过时，**直接按模板完成提交与推送并汇报，无需再问一遍**；但命中以下任一情形必须先停步用提问工具确认（DSH 传 `ask_user_question`，Antigravity 传 `ask_question`，下同）：
    - 工作区存在敏感/私密或运行态文件（见 Step 1 拦截清单）；
    - 工作区混杂明显属于其他在途任务的无关改动；
    - 跨多仓库提交且范围不明确；
@@ -107,7 +107,7 @@ fix(scan): 排除旧记录反向填写未来日期导致的取代误报
    git branch -vv
    git remote -v
    ```
-2. **高危文件强制拦截清单**（命中任一项或混杂无关在途改动，立即停步用 `ask_question` 确认范围，绝不顺手暂存）：
+2. **高危文件强制拦截清单**（命中任一项或混杂无关在途改动，立即停步用提问工具确认范围，绝不顺手暂存）：
    - 授权/密钥/凭证：`*.key`、`license.key`、`.env`、`.env.*`、`*secret*`、`*.pem`、`*.p12`、`credentials*`、含私钥或 API Key 的 `config.json`；
    - 运行产物与临时文件：`logs/`、`*.log`、`tmp/`、`dist/` 临时构建产物或意外落盘的调试脚本；
    - 明显与当前工作主题无关的在途修改。
@@ -132,12 +132,12 @@ fix(scan): 排除旧记录反向填写未来日期导致的取代误报
      ```
    - 该脚本自动注入 `relevant_docs` 常青设计上下文并调用 `gemini-decision-1` 对 Diff 全量分片裁决。
 3. **第 3 段 · `arch-judge` 全仓语义深审（告警或高危面必跑）**：
-   - 满足以下任一条件时，**必须**派发隔离上下文子代理 `invoke_subagent(TypeName="arch-judge", Role="Architecture Judge", Workspace="inherit", ...)` 结合 `AGENTS.md`、`relevant_docs` 与完整源码调用链作最终裁决：
+   - 满足以下任一条件时，**必须**派发隔离上下文子代理（DSH 用 `subagent`，在 prompt 里带上 `arch-judge` 的角色与红线；Antigravity 用 `invoke_subagent(TypeName="arch-judge", ...)`），结合 `AGENTS.md`、`relevant_docs` 与完整源码调用链作最终裁决：
      - 第 2 段 `decisions_client.py` 返回 `verdict` 为 `VIOLATED` / `REQUIRES_APPROVAL`，或 `status` 异常（Fail-Closed）；
      - 本次改动触及**跨模块/跨端架构边界或核心依赖增删、公开/持久化契约变更、并发锁/异步状态机重构、或兼容层/旧模型清理**。
 4. **裁决执行动作**：
    - `PASSED`：进入 Step 4；
-   - `REQUIRES_APPROVAL`：停步用 `ask_question` 向用户展示权衡与依据，获批后方可继续；
+   - `REQUIRES_APPROVAL`：停步用提问工具向用户展示权衡与依据，获批后方可继续；
    - `VIOLATED`：**强制阻断提交**，清晰列出违规文件、物理因果链与改法，待修复并重跑全套检查转绿后再提交。
 
 ### Step 4：文档收口核验（随代码一并提交）

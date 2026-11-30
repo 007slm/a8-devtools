@@ -82,7 +82,7 @@ description: "面向用户主动触发的工程经验复盘与规则库精炼技
 ### Phase 4：生成复盘卡片 + 结构化确认清单并停步
 
 需要输出提案时，**按需读取 [`references/card-and-eval.md`](references/card-and-eval.md) §二～§三**：
-1. 参照 [`templates/improve_card.html`](templates/improve_card.html) 生成 `<Artifact Directory Path>/improve_card.html` 并以 `<agent-embed>` 嵌入（遵循宿主语义变量与 `<= 450px` 紧凑约束）；
+1. 参照 [`templates/improve_card.html`](templates/improve_card.html) 生成 `<Artifact Directory Path>/improve_card.html`，并按宿主呈现：Antigravity 用 `<agent-embed>` 内嵌；DSH 用 `present` 交付或直接给出文件路径（卡片仍遵循宿主语义变量与 `<= 450px` 紧凑约束）；
 2. 在卡片下方输出 6 节确认清单（空节省略；零新增时直报“零膨胀状态良好”），附确认提示后**立即停步**。
 
 ### Phase 5：按批准项精准落盘

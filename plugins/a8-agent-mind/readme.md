@@ -80,6 +80,11 @@ a8-agent-mind/
 - Windows: `%USERPROFILE%\.gemini\config\plugins\a8-agent-mind`
 - Linux / macOS: `~/.gemini/config/plugins/a8-agent-mind`
 
+**DeepSeek Harness 侧**：`dsh/` 是一个 DSH bundle，装一次即可让 DSH 用上这 11 个技能与常驻红线段（Antigravity 清单不受影响，两边共用同一份技能真源）：
+- **安装**：DSH 的 **Plugins** 页 **Add plugin** 选本目录下的 `dsh/`，或用插件管理器 `install_bundle` 指向 `plugins/a8-agent-mind/dsh`；
+- **生效**：安装返回 `application: applied` 后**新开会话**（已有会话锁定启动时的插件版本），技能目录会出现 11 个 `a8-*`，`/a8-commit`、`/a8-brain` 等写法直接注入技能正文；
+- **边界**：默认不挂回合级 Stop Hook（机械 Lint 归 `/a8-commit` 第 2 步），`agents/*.md` 子代理与 Sidecar 看板尚未移植；细节见 [`dsh/docs/DETAIL.md`](dsh/docs/DETAIL.md)。
+
 ### 2. 在任意仓库中触发
 
 #### 场景 A：架构红线手动体检 (`/a8-judge`) & 跨文件 DSH 深度终审 (`/a8-dsh-review`)

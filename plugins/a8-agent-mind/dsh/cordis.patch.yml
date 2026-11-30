@@ -1,0 +1,31 @@
+# DeepSeek Harness half of the a8-agent-mind plugin.
+#
+# The eleven skills and the governance red lines live in the plugin directory
+# next to this package; the Antigravity manifests (plugin.json, hooks.json,
+# config.json) stay untouched, so both hosts share one source of truth.
+#
+# Two rows only:
+#   a8-skill-root  a host-plane skill provider, merged into every session;
+#   a8-mind        one ordered prompt section built from governance.md.
+
+- insert:
+    - id: a8-skill-root
+      name: '@deepseek-ai/dsh-skill-filesystem'
+      config:
+        providerName: a8-agent-mind
+        # The shipped presets already scan the project and user roots; this row
+        # contributes only the plugin's own skills directory.
+        includeDefaultRoots: false
+        # Resolve this package from the profile (the patch context's `baseUrl` is
+        # the profile directory, not this package), then walk up to the plugin's
+        # skills tree. Falls back to the workspace layout so a linked install and
+        # a plain checkout both resolve.
+        customSkillDirs:
+          - !!js "(() => { const fs = process.getBuiltinModule('node:fs'); const path = process.getBuiltinModule('node:path'); const mod = process.getBuiltinModule('node:module'); const hasSkills = (dir) => fs.existsSync(path.join(dir, 'skills', 'a8-commit', 'SKILL.md')); const raw = typeof baseUrl === 'string' ? baseUrl : ''; const starts = []; if (raw) { try { starts.push(path.dirname(mod.createRequire(raw).resolve('@a8/dsh-agent-mind'))); } catch (error) { starts.push(null); } } starts.push(path.join(process.cwd(), 'plugins', 'a8-agent-mind', 'dsh')); starts.push(process.cwd()); for (const start of starts) { if (!start) continue; let dir = start; for (let depth = 0; depth < 6; depth += 1) { if (hasSkills(dir)) return path.join(dir, 'skills'); dir = path.dirname(dir); } } throw new Error('a8-agent-mind: skills directory not found (baseUrl=' + raw + ', cwd=' + process.cwd() + ')'); })()"
+
+    - id: a8-mind
+      name: '@a8/dsh-agent-mind'
+      config:
+        sectionFile: governance.md
+        sectionOrder: 150
+        maxSectionBytes: 6000

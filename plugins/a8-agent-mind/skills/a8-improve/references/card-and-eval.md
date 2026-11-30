@@ -26,13 +26,13 @@
 
 ## 二、 Phase 4：Generative UI 卡片设计与嵌入约束
 
-参考模板 [`../templates/improve_card.html`](../templates/improve_card.html)，在 `<Artifact Directory Path>/improve_card.html` 写入本次复盘卡片（`ArtifactMetadata`: `UserFacing: true`、`RequestFeedback: false`）并在回复中内嵌展示：
+参考模板 [`../templates/improve_card.html`](../templates/improve_card.html)，在 `<Artifact Directory Path>/improve_card.html` 写入本次复盘卡片（`ArtifactMetadata`: `UserFacing: true`、`RequestFeedback: false`）并在回复中展示。宿主差异：Antigravity 用下面的 `<agent-embed>` 内嵌；DSH 没有该标签，改用 `present` 交付文件或直接给出路径。
 
 ```html
 <agent-embed src="file:///<artifact_path>/improve_card.html"></agent-embed>
 ```
 
-**Generative UI 硬约束**：
+**Generative UI 硬约束（Antigravity 内嵌场景）**：
 - 引入官方 Tailwind 脚本 `<script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>`，`<body>` 使用 `<body class="bg-transparent text-[var(--foreground)] antialiased p-0 m-0">`（无外层浮雕卡片与阴影，`>= 12px` 最小字号，总高严控 `<= 450px` 防内嵌整页滚动，禁用 `100vh`/`h-screen`）；
 - 严格只用宿主语义变量（`--card`、`--card-border`、`--foreground`、`--muted-foreground`、`--primary`、`--success`、`--warning`、`--error` 等与 `color-mix`），严禁 `:root` 回退或硬编码色板；
 - 按实替换脚本内 `const IMPROVE_DATA = { ... }`：顶部展示量化收益徽章，左侧可勾选清单标明**防线层级 (`L1~L5` / `清理冗余`)** 与目标文件，右侧提供**「现状痛点（改前）→ 提升效果（改后）」**与**「变更补丁 (Diff)」**双视图，底部支持一键复制联动确认指令。
