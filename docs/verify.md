@@ -13,7 +13,7 @@
 | **`modules/cowlink_overlay/`** (`cowlink_overlay.dll`) | **D1 + D2 + D6** | 仅跑 `cargo check`，未检查 HKLM 前导 7 空格注册表项、内嵌角标释放与 `release.mjs` 对 Explorer / `cowfs.exe` 文件锁的热改名避让 |
 | **`modules/devtools/` Rust 宿主** (`main.rs`、`sidecar.rs`、`agent_mind.rs`、`net_speed.rs`、`taskbar_window.rs`、`settings.rs`) | **D1 + D3 + D4** | 仅跑 `cargo test`，未启动实机校验单实例唤醒、零黑窗、`:18765` Origin `403` 拦截、UIA 网速条及注册表开机自启 |
 | **`modules/devtools/web/` 与 `modules/devtools/ui/`** | **D1 + D3** | 仅在 `vite` 开发服预览通过，未执行 `npm run build` 核验 `ui/index.html` 经典 IIFE 剥离与三端实机加载零白屏 |
-| **`plugins/a8-agent-mind/`** (`sidecars/panel/main.mjs`、`agents/`、`skills/`、`scripts/`、`decisions/`) | **D1 + D5** | 改完 Agent/技能/Sidecar 后未跑 `check_plugin_agents.py`、`scan_docs_sync.mjs`、`judge_router.py`、`test_statechart_engine.mjs` 与 `:18766` Token/Origin 实测 |
+| **`plugins/a8-agent-mind/`** (`sidecars/panel/main.mjs`、`agents/`、`skills/`、`scripts/`、`decisions/`、`dsh/`) | **D1 + D5** | 改完 Agent/技能/Sidecar 后未跑 `check_plugin_agents.py`、`scan_docs_sync.mjs`、`judge_router.py`、`test_statechart_engine.mjs` 与 `:18766` Token/Origin 实测；改 `dsh/` 适配层却未重装 bundle、未在新会话核验技能编目与 `a8-mind-rules` 常驻段 |
 | **`scripts/lints/` 与 `scripts/release.mjs`** | **D1 + D6** | 仅改单一检查脚本未跑全套 4 项门禁，或未通过 `release.mjs` 核验 `dist/` 产物完整性与 `SHA256SUMS.txt` |
 
 ---
@@ -89,8 +89,8 @@
 - **第一现场日志路径**：`%LOCALAPPDATA%\cowlink\devtools_settings.json`、`%USERPROFILE%\.gemini\antigravity\daemon\hub_*.json`。
 
 ### D5：A8 Agent Mind 插件轻量确定性 Stop Hook、前置审查闸门、夜间扫描与裁判路由闭环
-- **前置条件**：Python 3（`py -3`）与 Node.js（`node`），仓库位于 Git 管理下。
-- **启动与探活**：确认插件根目录存在 `hooks.json` 与 `hooks/stop_lint.py`（仅执行本地确定性静态 Lint，绝不调 LLM），提交前语义红线审查闸门由 `skills/a8-commit/SKILL.md` 驱动。
+- **前置条件**：Python 3（`py -3`）与 Node.js（`node`），仓库位于 Git 管理下；核验 DSH 侧时还需已安装 `@a8/dsh-agent-mind` bundle 的 desktop profile。
+- **启动与探活**：确认插件根目录存在 `hooks.json` 与 `hooks/stop_lint.py`（仅执行本地确定性静态 Lint，绝不调 LLM），提交前语义红线审查闸门由 `skills/a8-commit/SKILL.md` 驱动；DSH 侧确认 profile 的 `cordis.patch.yml` 未禁用 `a8-skill-root` 与 `a8-mind` 两条行。
 - **执行命令**：
   ```powershell
   py -3 scripts/lints/check_plugin_agents.py
@@ -99,14 +99,16 @@
   node plugins/a8-agent-mind/scripts/scan_docs_sync.mjs
   py -3 plugins/a8-agent-mind/scripts/run_repo_lints.py .
   py -3 plugins/a8-agent-mind/skills/a8-judge/scripts/judge_router.py .
+  node --check plugins/a8-agent-mind/dsh/index.js
   ```
 - **真通过物理判据**：
   1. `check_plugin_agents.py` 校验 `plugins/*/agents/*.md`（`arch-judge.md`、`docs-sync.md`、`dsh-reviewer.md`）全部显式声明 `subagent: true`、`mainAgent: false` 与单行 `tools: [...]`，防止运行时被静默降级为只读 9 工具集；
   2. `test_stop_lint.py` 全绿，且通过真实 `stdin` JSON 调用 `py -3 hooks/stop_lint.py` 验证：纯问答/只读回合、`continuationActive: true` 与全绿工作区均返回 `{}` 放行；存在 Lint 违规时返回 `{"decision": "continue", "reason": "..."}` 精确报错并写入 `stop_hook` 遥测；`test_statechart_engine.mjs` 全绿，验证 `a8-statechart/scripts/statechart.mjs` 状态机 BFS 穷举（Safety/死锁/陷阱）与 Mermaid 输出；
   3. `scan_docs_sync.mjs` 输出合法 JSON，精准跳过 `role: test-bed` 靶场及无新增提交/工作区变动的仓库（`needs_review: false`），并正确报告 `broken_links`、`unmarked_superseded_records`、`in_flight_records` 与 `< 20KB` 体积警告；`--mark-done <repo>` 后复扫幂等返回 `needs_review: false`；
   4. `run_repo_lints.py` 输出 `"ok": true` 并写入 `%USERPROFILE%\.gemini\antigravity\plugin_data\a8-agent-mind\harness_metrics.jsonl`；`judge_router.py .` 输出合法路由 JSON 且 `relevant_docs` 仅含 `.md` 文档（自动跳过 `.html` 可视化指南）；
-  5. 默认 `/a8-commit` 确认三段式审查（`judge_router.py` → 激活维度必跑 `decisions_client.py` → 告警或高危面必跑 `arch-judge`）强制执行；显式 `/a8-commit fast` 仅跳过第 3 步语义红线审查，Step 1 敏文件拦截与 Step 2 确定性门禁仍强检且汇总表如实注明。
-- **第一现场日志路径**：`%USERPROFILE%\.gemini\antigravity\plugin_data\a8-agent-mind\harness_metrics.jsonl`、`%USERPROFILE%\.gemini\antigravity\plugin_data\a8-agent-mind\nightly_docs_sync_state.json`、`plugins/a8-agent-mind/reviews/`、`logs/grok-proposals/`。
+  5. 默认 `/a8-commit` 确认三段式审查（`judge_router.py` → 激活维度必跑 `decisions_client.py` → 告警或高危面必跑 `arch-judge`）强制执行；显式 `/a8-commit fast` 仅跳过第 3 步语义红线审查，Step 1 敏文件拦截与 Step 2 确定性门禁仍强检且汇总表如实注明；
+  6. **DSH 侧（`dsh/` 适配层）**：`plugin_manager` 安装返回 `application: applied`（其余状态不算数），新会话技能编目出现 11 个 `a8-*` 名字，`skill` 加载任一 `a8-*` 返回正文与 `Base directory`，系统提示可见 `governance.md` 的「交互铁律」段；若安装报 `skills directory not found`，说明路径探测表达式失效，须修表达式而不得改回硬编码绝对路径。
+- **第一现场日志路径**：`%USERPROFILE%\.gemini\antigravity\plugin_data\a8-agent-mind\harness_metrics.jsonl`、`%USERPROFILE%\.gemini\antigravity\plugin_data\a8-agent-mind\nightly_docs_sync_state.json`、`plugins/a8-agent-mind/reviews/`、`logs/grok-proposals/`、`%USERPROFILE%\.dsh\profiles\<profile>\.plugin-manager\logs\`（DSH 安装与激活诊断）。
 
 ### D6：便携发布打包流水线实机验收（`scripts/release.mjs`）
 - **前置条件**：D1 全部通过；退出运行中的 `a8-devtools.exe`（或传 `--restart`）；若 `explorer.exe` 锁定 `cowlink_overlay.dll` 或挂载进程锁定 `cowfs.exe`，脚本会自动热改名为 `<文件名>.old.<ts>` 避让并清理已释放的旧 `.old.*` 残留。
