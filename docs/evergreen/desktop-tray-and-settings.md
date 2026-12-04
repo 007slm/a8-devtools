@@ -1,7 +1,7 @@
 # 桌面工作台、任务栏网速条与系统设置（常青文档）
 
-> **所属域**：`a8-devtools.exe` 原生桌面宿主、网速采集、任务栏悬浮条、单实例与设置中心（专有术语见 [项目术语表](../glossary.md)）  
-> **适用源码**：`modules/devtools/src/main.rs`、`modules/devtools/src/net_speed.rs`、`modules/devtools/src/taskbar_window.rs`、`modules/devtools/src/screen_alert.rs`、`modules/devtools/src/settings.rs`、`modules/devtools/src/sidecar.rs`  
+> **所属域**：`a8-devtools.exe` 原生桌面宿主、网速采集、任务栏悬浮条、全局截图、单实例与设置中心（专有术语见 [项目术语表](../glossary.md)）  
+> **适用源码**：`modules/devtools/src/main.rs`、`modules/devtools/src/net_speed.rs`、`modules/devtools/src/taskbar_window.rs`、`modules/devtools/src/screen_alert.rs`、`modules/devtools/src/hotkey.rs`、`modules/devtools/src/shot.rs`、`modules/devtools/src/diag.rs`、`modules/devtools/src/settings.rs`、`modules/devtools/src/sidecar.rs`  
 > **相关记录（渐进式披露）**：
 > - [Windows 任务栏托盘与实时网速监控引擎规范](../records/20261108-SPEC-工作台模块-Windows任务栏托盘与实时网速监控引擎.md)
 > - [远程共享进程监控与任务栏上沿红色流光带警示规范](../records/20261127-SPEC-工作台模块-远程共享进程监控与任务栏流光红带警示.md)
@@ -50,14 +50,32 @@
 
 ---
 
-## 5. 全局设置与开机自启（`settings.rs`）
+## 5. 全局截图快捷键与多屏冻结截图（`hotkey.rs` · `shot.rs`）
+
+- **原生消息窗口热键（`GlobalHotkey` · `hotkey.rs`）**：独立 `HWND_MESSAGE` 隐藏消息窗口 `A8DevToolsHotkeyWindow` 通过 Win32 `RegisterHotKey` 注册全局 `Ctrl+Alt+A`（`HOTKEY_ID = 0xA8A1`、`MOD_CONTROL | MOD_ALT | MOD_NOREPEAT`），与主窗口及任务栏网速条生命周期解耦；若热键被其他程序占用，`hotkey_ready` 置 `false` 并在托盘悬停提示中提醒，同时托盘右键菜单固定保留「截图  Ctrl+Alt+A」（`capture_shot`）触发入口；主程序退出时经 `shutdown()` 发送 `WM_CLOSE` 销毁窗口。
+- **多屏物理像素采集与独立覆盖层（`shot.rs`）**：
+  - `start_capture` 以 `ShotState::capturing` 原子防重入，并把「关闭旧会话 + 启动采集」整体排到主线程串行执行；**重复按热键时先关闭上一轮 `shot-*` 覆盖层再重新采集**，避免黑屏/卡死的旧会话让后续截图永久失效；后台线程遍历 `available_monitors()`，经 Win32 GDI `BitBlt(..., SRCCOPY | CAPTUREBLT)` 抓取各显示器物理像素，BGRA 转 RGBA 后用 `image`（`Fast`/`Sub`）编码为 PNG；
+  - 主线程为每台显示器创建无边框置顶、跳过任务栏的覆盖层窗口 `shot-<index>`（加载独立轻包 `shot.html`，聚焦鼠标所在屏幕）；
+  - `shot_frame` 返回对应屏幕原始 PNG 字节流，`shot_show` 显示并置顶聚焦，`shot_copy` 解码 PNG 后经 `arboard` 写入系统剪贴板，`shot_save` 先隐藏全部覆盖层打开 `rfd::FileDialog`（默认文件名 `a8-shot-YYYYMMDD-HHMMSS.png`），取消或写盘失败时恢复覆盖层可见，完成或按 `Esc` 调 `shot_cancel` 销毁会话与全部 `shot-*` 窗口。
+
+---
+
+## 6. 全局设置与开机自启（`settings.rs`）
 
 - **持久化路径**：`%LOCALAPPDATA%\cowlink\devtools_settings.json`（数据结构 `AppSettings`：`autostart`、`taskbar_speed_enabled`、`sample_interval_secs`、`fullscreen_hide`、`screen_alert_enabled`、`screen_alert_processes`）。
 - **开机自启动唯一事实源**：通过 Win32 原生 API（`RegOpenKeyExW` / `RegSetValueExW` / `RegDeleteValueW`）直接读写 `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run` 键 `a8-devtools`（值为带双引号包裹的 `"{current_exe_path}"`），每次读取以注册表实际存在与否为唯一事实源。
 
 ---
 
-## 6. 非目标与重新评估条件
+## 7. 诊断日志（`diag.rs`）
+
+- **路径与上限**：`%LOCALAPPDATA%\cowlink\devtools.log`，UTF-8 追加写，启动时若超过 2MB 直接重写；每行 `YYYY-MM-DD HH:MM:SS.mmm [scope] detail`，按 Win32 `GetLocalTime` 取本地时间含毫秒。
+- **只记「我们动手了」的瞬时动作**，不记周期性采样值：`app` 启停、`main` 主窗口显隐与聚焦、`taskbar` 因检测到全屏应用而隐藏/恢复网速条、`alert` 红光带显示/隐藏与命中进程变化、`shot` 截图会话开始/覆盖层数量/会话关闭、`hotkey` 热键按下，以及 `foreground` 前台窗口类名变化（按 `sample_interval_secs` 采样一次）。
+- **用途**：外部现象（例如游戏进图后黑屏数秒）与宿主行为分锅——复现后对照日志时间轴，若该时间段没有任何宿主动作，即可排除本程序；若命中某条 `taskbar` / `alert` / `foreground` 记录，则按记录定位对应模块。
+
+---
+
+## 8. 非目标与重新评估条件
 
 - **非目标**：不恢复 Win10 COM `IDeskBand` 注入；不在托盘静止期对 `IUIAutomation` 做高频定时轮询；不另起子进程托管 `:18765` Web 看板。
 - **重新评估条件**：若微软在未来 Windows 更新中开放官方原生任务栏 Widget/Band API 且无须进程外坐标追踪时，可评估替换 `IUIAutomation` 停靠路径。

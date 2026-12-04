@@ -1,3 +1,4 @@
+use crate::diag;
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -342,6 +343,15 @@ impl ScreenAlertManager {
                 self.notify_overlay_sync();
             }
             if changed {
+                let matched = self
+                    .state
+                    .read()
+                    .matched_details
+                    .iter()
+                    .map(|item| item.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(",");
+                diag::event("alert", format!("matched changed: [{matched}]"));
                 self.emit_status_if_visible();
             }
         }
@@ -804,6 +814,7 @@ unsafe fn render_ribbon_frame(
             )
         };
         ribbon.visible = true;
+        diag::event("alert", "ribbon show");
     } else if force_topmost {
         let _ = unsafe {
             SetWindowPos(
@@ -827,6 +838,7 @@ unsafe fn sync_layout_and_visibility(controller_hwnd: HWND, ctx: &mut Controller
             if item.visible {
                 let _ = unsafe { ShowWindow(item.hwnd, SW_HIDE) };
                 item.visible = false;
+                diag::event("alert", "ribbon hide");
             }
         }
         if ctx.timer_running {

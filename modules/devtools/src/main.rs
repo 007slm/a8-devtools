@@ -2,9 +2,13 @@
 
 mod agent_mind;
 mod brain_wiki;
+mod diag;
+mod drift_log;
+mod hotkey;
 mod net_speed;
 mod screen_alert;
 mod settings;
+mod shot;
 mod sidecar;
 mod taskbar_window;
 
@@ -15,6 +19,7 @@ use screen_alert::{ScreenAlertManager, ScreenAlertStatusDto};
 use taskbar_window::TaskbarSpeedBar;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::Duration;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -334,12 +339,36 @@ fn force_bring_window_to_front(window: &tauri::WebviewWindow) {
     }
 }
 
+#[cfg(windows)]
+fn foreground_signature() -> String {
+    use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow};
+
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        if hwnd.is_invalid() {
+            return String::from("none");
+        }
+        let mut class_buf = [0u16; 128];
+        let class_len = GetClassNameW(hwnd, &mut class_buf) as usize;
+        if class_len == 0 {
+            return format!("hwnd:{:?}", hwnd.0);
+        }
+        String::from_utf16_lossy(&class_buf[..class_len])
+    }
+}
+
+#[cfg(not(windows))]
+fn foreground_signature() -> String {
+    String::from("n/a")
+}
+
 pub(crate) fn show_and_focus_main_window(app: &tauri::AppHandle) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         let Some(window) = handle.get_webview_window("main") else {
             return;
         };
+        diag::event("main", "show+focus");
         if window.is_minimized().unwrap_or(false) {
             let _ = window.unminimize();
         }
@@ -361,9 +390,11 @@ pub(crate) fn toggle_main_window(app: &tauri::AppHandle) {
         let is_minimized = window.is_minimized().unwrap_or(false);
         match decide_toggle_window_action(is_visible, is_minimized) {
             WindowToggleAction::Hide => {
+                diag::event("main", "hide");
                 let _ = window.hide();
             }
             WindowToggleAction::ShowAndFocus => {
+                diag::event("main", "show+focus");
                 if is_minimized {
                     let _ = window.unminimize();
                 }
@@ -974,6 +1005,9 @@ pub(crate) fn quit_app_cleanly(app: &tauri::AppHandle) {
     if let Some(receiver) = app.try_state::<wake_receiver::WakeReceiver>() {
         receiver.shutdown();
     }
+    if let Some(hotkey) = app.try_state::<hotkey::GlobalHotkey>() {
+        hotkey.shutdown();
+    }
     if let Some(bar) = app.try_state::<Arc<TaskbarSpeedBar>>() {
         bar.shutdown();
     }
@@ -1017,6 +1051,18 @@ fn main() {
         .manage(monitor)
         .manage(settings_state)
         .setup(move |app| {
+            diag::init();
+            diag::event(
+                "app",
+                format!(
+                    "started pid={} exe={}",
+                    std::process::id(),
+                    std::env::current_exe()
+                        .map(|path| path.display().to_string())
+                        .unwrap_or_default()
+                ),
+            );
+
             // 1. Premium App Tray Icon (sharp, branded, fluent)
             let tray_icon = app
                 .default_window_icon()
@@ -1040,6 +1086,13 @@ fn main() {
                 true,
                 None::<&str>,
             )?;
+            let capture_item = MenuItem::with_id(
+                app,
+                "capture_shot",
+                "截图  Ctrl+Alt+A",
+                true,
+                None::<&str>,
+            )?;
             let sep2 = PredefinedMenuItem::separator(app)?;
             let quit_item = MenuItem::with_id(
                 app,
@@ -1049,7 +1102,10 @@ fn main() {
                 None::<&str>,
             )?;
 
-            let menu = Menu::with_items(app, &[&speed_item, &sep1, &toggle_item, &sep2, &quit_item])?;
+            let menu = Menu::with_items(
+                app,
+                &[&speed_item, &sep1, &toggle_item, &capture_item, &sep2, &quit_item],
+            )?;
 
             // 3. Build Tray Icon
             let tray = TrayIconBuilder::new()
@@ -1060,6 +1116,9 @@ fn main() {
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "toggle_window" => {
                         toggle_main_window(app);
+                    }
+                    "capture_shot" => {
+                        shot::start_capture(app);
                     }
                     "quit_app" => {
                         quit_app_cleanly(app);
@@ -1118,6 +1177,29 @@ fn main() {
             );
             app.manage(screen_alert_mgr);
 
+            // 5.1 Global Ctrl+Alt+A screenshot hotkey + overlay session state
+            let hotkey_ready = Arc::new(AtomicBool::new(false));
+            app.manage(shot::ShotState::new(hotkey_ready.clone()));
+            let hotkey_app = app.handle().clone();
+            let hotkey = hotkey::GlobalHotkey::start(hotkey_ready, move || {
+                diag::event("hotkey", "Ctrl+Alt+A");
+                shot::start_capture(&hotkey_app);
+            });
+            app.manage(hotkey);
+
+            // 5.2 前台窗口采样（1 Hz）：只在类名变化时落一条，用于给外部现象提供时间轴
+            std::thread::spawn(|| {
+                let mut last_foreground = String::new();
+                loop {
+                    std::thread::sleep(Duration::from_secs(1));
+                    let foreground = foreground_signature();
+                    if foreground != last_foreground {
+                        diag::event("foreground", &foreground);
+                        last_foreground = foreground;
+                    }
+                }
+            });
+
             // 6. Background thread: periodic network speed ticker
             let tray_handle = tray.clone();
             let app_handle = app.handle().clone();
@@ -1151,11 +1233,16 @@ fn main() {
                         speed.upload_formatted, speed.download_formatted
                     ));
                     let tooltip = format!(
-                        "a8-devtools 开发者工作台\n↑ 上传: {}\n↓ 下载: {}\n总发送: {} | 总接收: {}",
+                        "a8-devtools 开发者工作台\n↑ 上传: {}\n↓ 下载: {}\n总发送: {} | 总接收: {}{}",
                         speed.upload_formatted,
                         speed.download_formatted,
                         net_speed::format_speed(speed.total_sent_bytes),
                         net_speed::format_speed(speed.total_recv_bytes),
+                        if app_handle.state::<shot::ShotState>().hotkey_ready() {
+                            String::new()
+                        } else {
+                            "\n⚠ Ctrl+Alt+A 截图快捷键被其他程序占用，可从托盘菜单触发".to_string()
+                        },
                     );
                     let _ = tray_handle.set_tooltip(Some(tooltip));
                 }
@@ -1198,6 +1285,11 @@ fn main() {
             save_app_settings,
             get_screen_alert_status,
             set_screen_alert_preview,
+            shot::shot_frame,
+            shot::shot_show,
+            shot::shot_copy,
+            shot::shot_save,
+            shot::shot_cancel,
             app_minimize,
             app_maximize,
             app_close,
@@ -1225,6 +1317,12 @@ fn main() {
             brain_wiki::open_brain_wiki_dir,
             brain_wiki::set_brain_wiki_dir,
             brain_wiki::launch_brain_in_antigravity,
+            drift_log::get_context_drift_overview,
+            drift_log::update_context_drift_status,
+            drift_log::delete_context_drift_item,
+            drift_log::clear_resolved_context_drifts,
+            drift_log::open_context_drift_dir,
+            drift_log::fix_context_drift_in_antigravity,
         ]);
 
     let app_built = app
@@ -1239,6 +1337,9 @@ fn main() {
                 #[cfg(windows)]
                 if let Some(receiver) = app_handle.try_state::<wake_receiver::WakeReceiver>() {
                     receiver.shutdown();
+                }
+                if let Some(hotkey) = app_handle.try_state::<hotkey::GlobalHotkey>() {
+                    hotkey.shutdown();
                 }
                 if let Some(bar) = app_handle.try_state::<Arc<TaskbarSpeedBar>>() {
                     bar.shutdown();

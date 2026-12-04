@@ -8,7 +8,9 @@ name = "a8-devtools"
 path = "src/main.rs"
 
 [dependencies]
+arboard = "3.7"
 cowfs = { path = "../cowfs" }
+image = { version = "0.25", default-features = false, features = ["png"] }
 parking_lot = "0.12"
 rfd = "0.17.2"
 serde = { version = "1.0.229", features = ["derive"] }
@@ -25,7 +27,9 @@ windows = { version = "0.62.2", features = [
     "Win32_System_LibraryLoader",
     "Win32_System_Registry",
     "Win32_System_StationsAndDesktops",
+    "Win32_System_SystemInformation",
     "Win32_System_Threading",
+    "Win32_System_Time",
     "Win32_System_Variant",
     "Win32_UI_Accessibility",
     "Win32_UI_Input_KeyboardAndMouse",

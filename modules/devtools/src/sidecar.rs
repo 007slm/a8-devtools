@@ -1,5 +1,6 @@
 use crate::agent_mind;
 use crate::brain_wiki;
+use crate::drift_log;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
@@ -82,6 +83,24 @@ struct BrainLaunchPayload {
     mode: String,
     rel_path: Option<String>,
     topic: Option<String>,
+    title: Option<String>,
+    prompt: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct DriftIdPayload {
+    id: String,
+}
+
+#[derive(Deserialize)]
+struct DriftStatusPayload {
+    id: String,
+    status: String,
+}
+
+#[derive(Deserialize)]
+struct DriftFixPayload {
+    id: String,
     title: Option<String>,
     prompt: Option<String>,
 }
@@ -463,6 +482,48 @@ fn handle_api(req: &ParsedRequest, stream: &mut TcpStream) {
                 payload.title,
                 payload.prompt,
             ) {
+                Ok(res) => send_json(stream, "200 OK", json!({ "ok": true, "data": res }), allowed_origin),
+                Err(e) => send_json(stream, "400 Bad Request", json!({ "ok": false, "error": e }), allowed_origin),
+            }
+        }
+        ("GET", "/api/agent-mind/drift/overview") => match drift_log::get_context_drift_overview() {
+            Ok(dto) => send_json(stream, "200 OK", json!({ "ok": true, "data": dto }), allowed_origin),
+            Err(e) => send_json(stream, "500 Internal Server Error", json!({ "ok": false, "error": e }), allowed_origin),
+        },
+        ("POST", "/api/agent-mind/drift/status") => {
+            let Ok(payload) = serde_json::from_slice::<DriftStatusPayload>(&req.body) else {
+                send_json(stream, "400 Bad Request", json!({ "ok": false, "error": "无效请求体" }), allowed_origin);
+                return;
+            };
+            match drift_log::update_context_drift_status(payload.id, payload.status) {
+                Ok(dto) => send_json(stream, "200 OK", json!({ "ok": true, "data": dto }), allowed_origin),
+                Err(e) => send_json(stream, "400 Bad Request", json!({ "ok": false, "error": e }), allowed_origin),
+            }
+        }
+        ("POST", "/api/agent-mind/drift/delete") => {
+            let Ok(payload) = serde_json::from_slice::<DriftIdPayload>(&req.body) else {
+                send_json(stream, "400 Bad Request", json!({ "ok": false, "error": "无效请求体" }), allowed_origin);
+                return;
+            };
+            match drift_log::delete_context_drift_item(payload.id) {
+                Ok(()) => send_json(stream, "200 OK", json!({ "ok": true, "data": null }), allowed_origin),
+                Err(e) => send_json(stream, "400 Bad Request", json!({ "ok": false, "error": e }), allowed_origin),
+            }
+        }
+        ("POST", "/api/agent-mind/drift/clear-resolved") => match drift_log::clear_resolved_context_drifts() {
+            Ok(res) => send_json(stream, "200 OK", json!({ "ok": true, "data": res }), allowed_origin),
+            Err(e) => send_json(stream, "400 Bad Request", json!({ "ok": false, "error": e }), allowed_origin),
+        },
+        ("POST", "/api/agent-mind/drift/open-dir") => match drift_log::open_context_drift_dir() {
+            Ok(()) => send_json(stream, "200 OK", json!({ "ok": true, "data": null }), allowed_origin),
+            Err(e) => send_json(stream, "400 Bad Request", json!({ "ok": false, "error": e }), allowed_origin),
+        },
+        ("POST", "/api/agent-mind/drift/fix") => {
+            let Ok(payload) = serde_json::from_slice::<DriftFixPayload>(&req.body) else {
+                send_json(stream, "400 Bad Request", json!({ "ok": false, "error": "无效请求体" }), allowed_origin);
+                return;
+            };
+            match drift_log::fix_context_drift_in_antigravity(payload.id, payload.title, payload.prompt) {
                 Ok(res) => send_json(stream, "200 OK", json!({ "ok": true, "data": res }), allowed_origin),
                 Err(e) => send_json(stream, "400 Bad Request", json!({ "ok": false, "error": e }), allowed_origin),
             }

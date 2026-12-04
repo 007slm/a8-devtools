@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>a8-devtools 截图</title>
+    <link rel="stylesheet" href="./shot.css" />
+  </head>
+  <body>
+    <canvas id="shot-canvas"></canvas>
+    <div id="shot-hint" class="shot-hint">拖拽选择截图区域　·　双击复制　·　Esc 取消</div>
+    <div id="shot-size" class="shot-size hidden"></div>
+    <div id="shot-toolbar" class="shot-toolbar hidden"></div>
+    <textarea
+      id="shot-text"
+      class="shot-text hidden"
+      spellcheck="false"
+      autocomplete="off"
+      autocapitalize="off"
+    ></textarea>
+    <div id="shot-toast" class="shot-toast hidden"></div>
+    <script defer src="./shot.js"></script>
+  </body>
+</html>

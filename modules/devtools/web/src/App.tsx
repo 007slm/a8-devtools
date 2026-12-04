@@ -6,6 +6,7 @@ import { AgentMindView, type AgentMindViewId } from './components/AgentMindView'
 import { AgentMindModelConfigPanel } from './components/AgentMindModelConfigPanel';
 import { BrainWikiView } from './components/BrainWikiView';
 import { CodeReviewTab } from './components/CodeReviewTab';
+import { ContextDriftView } from './components/ContextDriftView';
 import { PortalHero } from './components/PortalHero';
 import {
   Button,
@@ -48,6 +49,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  Radar,
   RotateCw,
   Search,
   Settings,
@@ -152,6 +154,12 @@ const SIDECAR_HTTP_ROUTES: Record<string, { path: string; method: 'GET' | 'POST'
   open_brain_wiki_dir: { path: '/api/agent-mind/brain/open-dir', method: 'POST' },
   set_brain_wiki_dir: { path: '/api/agent-mind/brain/set-dir', method: 'POST' },
   launch_brain_in_antigravity: { path: '/api/agent-mind/brain/launch', method: 'POST' },
+  get_context_drift_overview: { path: '/api/agent-mind/drift/overview', method: 'GET' },
+  update_context_drift_status: { path: '/api/agent-mind/drift/status', method: 'POST' },
+  delete_context_drift_item: { path: '/api/agent-mind/drift/delete', method: 'POST' },
+  clear_resolved_context_drifts: { path: '/api/agent-mind/drift/clear-resolved', method: 'POST' },
+  open_context_drift_dir: { path: '/api/agent-mind/drift/open-dir', method: 'POST' },
+  fix_context_drift_in_antigravity: { path: '/api/agent-mind/drift/fix', method: 'POST' },
 };
 
 async function callTauri<T = any>(command: string, args: Record<string, any> = {}): Promise<T | null> {
@@ -169,6 +177,7 @@ async function callTauri<T = any>(command: string, args: Record<string, any> = {
     const payload =
       route.method === 'POST'
         ? JSON.stringify({
+            id: args.id,
             rel_path: args.relPath ?? args.rel_path,
             repo_code: args.repoCode ?? args.repo_code,
             scope: args.scope,
@@ -232,6 +241,7 @@ function PathSegment({ path }: { path: string }) {
 const NAV_ITEMS = [
   { id: 'agent-mind-rules' as const, group: '心智治理', label: '规则规范', icon: BrainCircuit, badge: '规则' },
   { id: 'agent-mind-reviews' as const, group: '心智治理', label: '终审记录', icon: FileCheck2 },
+  { id: 'agent-mind-drift' as const, group: '心智治理', label: '上下文漂移', icon: Radar, badge: 'MCP' },
   { id: 'agent-mind-observability' as const, group: '心智治理', label: '可观测', icon: LineChart },
   { id: 'proposals' as const, group: '核心特性', label: '每日提案', icon: Sparkles, badge: 'Grok' },
   { id: 'brain' as const, group: '核心特性', label: '知识大脑', icon: BookMarked, badge: 'Wiki' },
@@ -243,7 +253,7 @@ const NAV_ITEMS = [
 
 type MainTabId = (typeof NAV_ITEMS)[number]['id'] | 'settings';
 type SettingsSectionId = 'prefs' | 'doctor' | 'model';
-type StandaloneTabId = AgentMindViewId | 'code-review' | 'brain';
+type StandaloneTabId = AgentMindViewId | 'code-review' | 'brain' | 'drift';
 
 const AGENT_MIND_TAB_TO_VIEW: Partial<Record<MainTabId, AgentMindViewId>> = {
   'agent-mind-rules': 'rules',
@@ -276,6 +286,7 @@ export default function App() {
     if (
       tab === 'code-review' ||
       tab === 'brain' ||
+      tab === 'drift' ||
       tab === 'rules' ||
       tab === 'reviews' ||
       tab === 'observability' ||
@@ -613,6 +624,7 @@ export default function App() {
       { id: 'theme', title: theme === 'light' ? '切换为 Obsidian 暗夜工作台' : '切换为 Porcelain 极光亮色', hint: '切换主题皮肤', action: () => setTheme((t) => (t === 'light' ? 'dark' : 'light')) },
       { id: 'tab-agent-mind-rules', title: '前往：心智治理 · 规则规范', hint: '直编 rules 与决策规则', action: () => switchTab('agent-mind-rules') },
       { id: 'tab-agent-mind-reviews', title: '前往：心智治理 · 终审记录', hint: 'DSH 审查历史', action: () => switchTab('agent-mind-reviews') },
+      { id: 'tab-agent-mind-drift', title: '前往：心智治理 · 上下文漂移', hint: 'MCP 被动捕获的 conflict / stale 清理队列', action: () => switchTab('agent-mind-drift') },
       { id: 'tab-agent-mind-observability', title: '前往：心智治理 · 可观测', hint: 'Harness 遥测趋势', action: () => switchTab('agent-mind-observability') },
       { id: 'tab-proposals', title: '前往：每日提案', hint: 'Grok AI 每日提案与批注', action: () => switchTab('proposals') },
       { id: 'tab-brain', title: '前往：知识大脑 (A8 Brain)', hint: '个人 LLM Wiki 随手记、双链浏览与头脑风暴', action: () => switchTab('brain') },
@@ -809,6 +821,7 @@ export default function App() {
                 [
                   { id: 'rules', label: '规则规范' },
                   { id: 'reviews', label: '终审记录' },
+                  { id: 'drift', label: '上下文漂移' },
                   { id: 'observability', label: '可观测' },
                   { id: 'proposals', label: '每日提案' },
                   { id: 'brain', label: '知识大脑' },
@@ -855,6 +868,8 @@ export default function App() {
               <CodeReviewTab callTauri={callTauri} pushToast={pushToast} />
             ) : standaloneTab === 'brain' ? (
               <BrainWikiView callTauri={callTauri} pushToast={pushToast} isStandalone />
+            ) : standaloneTab === 'drift' ? (
+              <ContextDriftView callTauri={callTauri} pushToast={pushToast} isStandalone />
             ) : (
               <AgentMindView
                 callTauri={callTauri}
@@ -1776,6 +1791,19 @@ export default function App() {
                   onNavigateView={navigateAgentMindView}
                   refreshTick={agentMindRefreshTick}
                 />
+              </motion.div>
+            )}
+
+            {/* 视图 3.4：上下文漂移哨兵（MCP 被动捕获队列） */}
+            {activeTab === 'agent-mind-drift' && (
+              <motion.div
+                key="agent-mind-drift"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.16 }}
+              >
+                <ContextDriftView callTauri={callTauri} pushToast={pushToast} />
               </motion.div>
             )}
 

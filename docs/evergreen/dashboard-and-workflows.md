@@ -1,8 +1,9 @@
 # 三端同源看板、代码审核与 Grok 每日提案联动（常青文档）
 
 > **所属域**：前端单一构建产物、三端同源适配、提交前 Git Diff 代码审核与 Grok 每日提案闭环（专有术语见 [项目术语表](../glossary.md)）  
-> **适用源码**：`modules/devtools/web/`、`modules/devtools/ui/`、`modules/devtools/src/agent_mind.rs`、`modules/devtools/src/brain_wiki.rs`、`modules/devtools/src/sidecar.rs`、`plugins/a8-agent-mind/sidecars/panel/main.mjs`、`plugins/a8-agent-mind/sidecars/panel/brain_wiki.mjs`  
+> **适用源码**：`modules/devtools/web/`、`modules/devtools/ui/`、`modules/devtools/src/agent_mind.rs`、`modules/devtools/src/brain_wiki.rs`、`modules/devtools/src/drift_log.rs`、`modules/devtools/src/sidecar.rs`、`plugins/a8-agent-mind/sidecars/panel/main.mjs`、`plugins/a8-agent-mind/sidecars/panel/brain_wiki.mjs`、`plugins/a8-agent-mind/sidecars/panel/drift_log.mjs`  
 > **相关记录（渐进式披露）**：
+> - [上下文漂移被动传感器 MCP 工具与三端治理看板](../records/20261203-SPEC-工作台与插件看板-上下文漂移被动传感器MCP工具与治理看板.md)
 > - [A8 Brain 个人 LLM Wiki 知识大脑与 Antigravity 联动规范](../records/20261122-SPEC-工作台与插件看板-A8Brain个人LLMWiki知识大脑与Antigravity联动.md)
 > - [三端同源 Dashboard 白屏根因与防踩坑指南](../records/20261114-BUG-工作台与插件看板-三端同源Dashboard白屏根因与防踩坑指南.md)
 > - [Grok 每日 AI 提案面板与 Antigravity 联动契约](../records/20261115-SPEC-工作台与插件看板-Grok每日AI提案面板与Antigravity联动契约.md)
@@ -27,7 +28,7 @@
 ```
 
 ### 1.1 防白屏核心不变量（强制守恒）
-1. **经典 IIFE 单包输出**：`vite.config.ts` 固定 `base: './'`、IIFE 单包 `assets/index.js`（CSS 运行时内联注入），并通过 `classicSidecarHtmlPlugin()` 剥离 `<script>` 与 `<link>` 的 `type="module"` 和 `crossorigin` 属性，防止自定义协议 WebView（`plugin://`、`vscode-webview://`、`Origin: null`）因 CORS 或 Hash 缓存失配白屏。
+1. **经典 IIFE 单包输出**：`vite.config.ts` 固定 `base: './'`、IIFE 单包 `assets/index.js`（CSS 运行时内联注入），并通过 `classicSidecarHtmlPlugin()` 剥离 `<script>` 与 `<link>` 的 `type="module"` 和 `crossorigin` 属性，防止自定义协议 WebView（`plugin://`、`vscode-webview://`、`Origin: null`）因 CORS 或 Hash 缓存失配白屏；`npm run build` 同时执行 `vite.config.shot.ts`（`src/shot/main.ts`）产出独立轻包 `ui/shot.{html,js,css}`（IIFE 全局名 `A8Shot`），避免截图覆盖层加载 3.7MB 主 React 包。
 2. **`preload.js` 桥接与单一产物约束**：`index.html` 在主脚本前加载 `./preload.js`（`main.mjs` 优先读取宿主 `sidecar_sdk/preload.js`，非宿主环境回退 `public/preload.js` 静默兜底）；禁止再存在独立手写 `sidecars/panel/index.html` 独立副本，构建产物缺失时直接返回 `503`。
 3. **顶层容错与环境隔离**：`main.tsx` 永久包裹 `RootErrorBoundary`；`App.tsx` 通过 `isStandaloneSidecar` 在独立看板模式下跳过桌面端 `get_workspaces` / `get_net_speed` 轮询。
 4. **Origin 与鉴权分流边界（`sidecar.rs` & `main.mjs`）**：
@@ -79,9 +80,9 @@
   - 仓库作用域调用 `read_agent_mind_file`（`POST /api/agent-mind/read`）传入 `repo_code` + `rel_path` 且 `writable == false` 时，放行仓库根目录 `README.md`（大小写不敏感匹配 `readme.md`）、`docs/**/*.{md,html}`（含 `docs/glossary.md`、`docs/verify.md` 与 `docs/evergreen/*.html` 可视化指南）与 `scripts/lints/*.py|.mjs` 的只读读取；
   - 写入边界（`writable == true`）仍严格锁定 `AGENTS.md`/`GEMINI.md`、`.agents/rules/*.md` 与 `scripts/lints/*.decision.json`，严禁经由面板或文档浏览器修改仓库 `README.md` 或 `docs/`（含 `docs/verify.md`）。
 - **仓库详情三段结构与 Tag 化文档浏览器（`AgentMindView.tsx` & `RepoDocsBrowser.tsx`）**：
-  - **仓库卡片与详情三段主导航（`projects`）**：Hero 统计区与卡片计数由 `repoDocsStatsByRepo`（以及 `rules` 视图下的 `scopedDocTierCounts`）汇总；卡片角标展示 `README`/`无 README`、`术语表`（`docCounts.glossary > 0`）、**`验证地图`**（`docCounts.verify > 0`，violet 细线标签）、`常青 N`（`docCounts.evergreen > 0`）与非常青 `docs M`（精确统计 `total - evergreen - glossary - verify`，以及 `无 Git` 预警）；点击进入仓库详情默认打开 **`主页`**（首屏直呈仓库 `README.md`，`onOpenDocLink` 点击 `docs/glossary.md`、`docs/verify.md` 或 `docs/evergreen/` 链接自动切至 `'evergreen'` 页签，其余 `docs/` 切至 `'docs'` 页签），副栏右侧提供 **`仓库地图档案`** 抽屉按钮（滑出阅读/编辑 `repos/*.md`，含未保存退出守卫）；顶栏右侧可切换 **`常青文档`**（`<RepoDocsBrowser variant="evergreen" />`，纳入 `evergreen | glossary | verify` 三类文档，计数为三者之和且置顶 `术语表` 与 `验证地图`）与 **`docs 文档`**（`<RepoDocsBrowser variant="docs" />`，过滤排除 `evergreen`、`glossary`、`verify`，角标精确统计 `total - evergreen - glossary - verify`）；
-  - **去分类 Tab、左栏一键收起、Tag 化表达与 `.html` 沙箱预览（`RepoDocsBrowser.tsx`）**：`RepoDocEntry['doc_tier']` 支持 `'glossary' | 'verify' | 'evergreen' | 'record' | 'deferred' | 'other'`；在 `rules` 视图的 `治理文档` 子标签（`variant="all"`，全局模式显示 `showRepoBadge`）与仓库详情复用同一浏览器组件，移除冗余分类分页 Tab，仅在 `variant !== 'evergreen'` 或文档数 `> 6` 时展示搜索框（匹配标题、路径、类型、Tag 标签、状态、日期或仓库），左侧列表通过统一 Tag（`可视化`［blue 细线，对应 `.html`］ / `术语表` / `验证地图`［violet 细线］ / `常青` / `已废弃` / `暂缓` / `ADR` / `BUG` / `SPEC` / `DOC`，叠加 `部分失效` 徽标）直观表达类型与时效状态；对 `.html` 可视化指南采用 `<iframe sandbox="allow-scripts" srcDoc=...>` 沙箱隔离渲染（不授予 `allow-same-origin` 防访问宿主 IPC/DOM），经 `MutationObserver` + `applyHostThemeToHtmlDoc` 自动同步宿主 `data-theme="light|dark"`，并提供全屏切换按钮（支持 `Escape` 退出）；阅读区顶栏左侧提供 `PanelLeftClose` / `PanelLeftOpen`（`listOpen` 状态）按钮，支持一键收起左侧文档列表切换为 `lg:col-span-12` 全宽沉浸阅读；
-  - **失效警示与跨层回链下钻**：对状态以 `已废弃` 或 `部分失效` 开头的工作记录在阅读区顶部渲染 `ShieldAlert` 失效告警横幅；`variant="evergreen"` 传入完整 `allRepoDocs` 池，点击常青文档内相对回链（如 `../records/...md`）可原位下钻阅读记录全文并通过顶栏 `返回` 历史栈回退。
+  - **仓库卡片与详情三段主导航（`projects`）**：由 `repoDocsStatsByRepo`（`rules` 下 `scopedDocTierCounts`）汇总角标：`README`/`无 README`、`术语表`、`验证地图`、`常青 N`、非常青 `docs M`（`total - evergreen - glossary - verify`）与 `无 Git`。进详情默认开 **`主页`**（呈现 `README.md`，点击 `docs/glossary.md`、`docs/verify.md` 或 `docs/evergreen/` 自动切 `'evergreen'`，其余 `docs/` 切 `'docs'`），副栏提供 **`仓库地图档案`** 抽屉读写 `repos/*.md`；顶栏可切 **`常青文档`**（含 `evergreen | glossary | verify`）与 **`docs 文档`**（排除前 3 类）；
+  - **单浏览器复用与 `.html` 沙箱预览（`RepoDocsBrowser.tsx`）**：`RepoDocEntry['doc_tier']` 支持 `'glossary' | 'verify' | 'evergreen' | 'record' | 'deferred' | 'other'`；在 `rules` 下 `治理文档`（`variant="all"`）与仓库详情复用，文档数 `> 6` 或非 `evergreen` 时显搜索框，列表用 Tag（`可视化` / `术语表` / `验证地图` / `常青` / `已废弃` / `暂缓` / `ADR` / `BUG` / `SPEC` / `DOC` + `部分失效`）表达状态；`.html` 用 `<iframe sandbox="allow-scripts" srcDoc=...>` 隔离渲染（禁 `allow-same-origin`），`MutationObserver` + `applyHostThemeToHtmlDoc` 同步主题并支持全屏（`Esc` 退出）；顶栏 `listOpen` 按钮可收起左栏全宽阅读；
+  - **失效警示与跨层回链下钻**：状态以 `已废弃` 或 `部分失效` 开头在阅读区顶部显示 `ShieldAlert` 横幅；`variant="evergreen"` 传入完整 `allRepoDocs`，相对回链可原位下钻并支持 `返回` 栈回退。
 - **Markdown 架构图渲染（`MermaidBlock.tsx`）**：采用 `beautiful-mermaid`（ELK 折线自动布局）同步渲染纯 SVG，经 `sanitizeAndNormalizeSvg` 剥离外链字体 `@import`、切换本机字体栈并拦截 `<script` 标签，同时支持拖拽平移、多档缩放/全屏与导出 `diagram.svg`。
 
 ---
@@ -93,6 +94,9 @@
 - **控制面与安全边界（`brain_wiki.rs` ↔ `brain_wiki.mjs`）**：
   - 8 个对称接口：`get_brain_wiki_overview`（`GET /api/agent-mind/brain/overview`）、`read_brain_wiki_file`（`.../brain/read`）、`create_brain_raw_note`（`.../brain/raw/create`）、`save_brain_wiki_file`（`.../brain/save`）、`delete_brain_wiki_file`（`.../brain/delete`）、`open_brain_wiki_dir`（`.../brain/open-dir`）、`set_brain_wiki_dir`（`.../brain/set-dir`）、`launch_brain_in_antigravity`（`.../brain/launch`，复用 `launch_antigravity_conversation` 支持 `ingest` / `brainstorm` / `lint` 三模式）；
   - 路径白名单与防逃逸：仅放行 `SCHEMA.md`、`index.md`、`log.md`、`raw/*.md`（最深 2 层）与 `pages/**/*.md`（最深 3 层），经 `canonicalize` / `realpathSync` 断言位于知识库根目录内，禁止删除 3 个核心元数据文件；链接解析自动跳过代码块与行内代码，并统计反向引用（Backlinks）、断链与孤立页面。
+- **上下文漂移哨兵（`ContextDriftView.tsx` & `drift_log.rs` ↔ `drift_log.mjs`）**：
+  - 在「心智治理」分组新增「上下文漂移」（`agent-mind-drift` / `?tab=drift`），读取插件 MCP 服务器 `a8-agent-mind-drift`（`report_inconsistency(category: "conflict" | "stale")`）静默落盘的 `%USERPROFILE%\.gemini\antigravity\plugin_data\a8-agent-mind\context_drift.jsonl`；
+  - 对称提供 6 个 Tauri/HTTP 接口：`get_context_drift_overview`（`GET /api/agent-mind/drift/overview`）、`update_context_drift_status`（`.../drift/status`）、`delete_context_drift_item`（`.../drift/delete`）、`clear_resolved_context_drifts`（`.../drift/clear-resolved`）、`open_context_drift_dir`（`.../drift/open-dir`）、`fix_context_drift_in_antigravity`（`.../drift/fix`），支持筛选、来源摘录对比、原子状态流转与一键回 Antigravity 修复。
 
 ---
 

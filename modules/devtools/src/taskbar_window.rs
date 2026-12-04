@@ -1,3 +1,4 @@
+use crate::diag;
 use parking_lot::RwLock;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -728,10 +729,12 @@ unsafe extern "system" fn taskbar_wnd_proc(
                 if is_fullscreen {
                     if is_visible {
                         let _ = ShowWindow(hwnd, SW_HIDE);
+                        diag::event("taskbar", "fullscreen on -> hide");
                     }
                 } else {
                     if !is_visible {
                         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                        diag::event("taskbar", "fullscreen off -> show");
                     }
                     // 无跨进程 Owner 时，点击任务栏可能将 Shell_TrayWnd 推至顶层，按需温和恢复 TOPMOST
                     let _ = SetWindowPos(
@@ -786,10 +789,12 @@ unsafe extern "system" fn taskbar_wnd_proc(
                 if is_fullscreen {
                     if is_visible {
                         let _ = ShowWindow(hwnd, SW_HIDE);
+                        diag::event("taskbar", "fullscreen on -> hide");
                     }
                 } else {
                     if !is_visible {
                         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                        diag::event("taskbar", "fullscreen off -> show");
                     }
                     let _ = InvalidateRect(Some(hwnd), None, false);
                     let _ = SetWindowPos(

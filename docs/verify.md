@@ -11,9 +11,9 @@
 | :--- | :--- | :--- |
 | **`modules/cowfs/`** (`libcowfs`、`cowfs.exe`) | **D1 + D2** | 仅跑 `tests/unit_test.rs` 临时目录单测，未验证 WinFsp 真实挂载 Copy-Up 与 `bindflt` `--direct` 目录物理属性 |
 | **`modules/cowlink_overlay/`** (`cowlink_overlay.dll`) | **D1 + D2 + D6** | 仅跑 `cargo check`，未检查 HKLM 前导 7 空格注册表项、内嵌角标释放与 `release.mjs` 对 Explorer / `cowfs.exe` 文件锁的热改名避让 |
-| **`modules/devtools/` Rust 宿主** (`main.rs`、`sidecar.rs`、`agent_mind.rs`、`net_speed.rs`、`taskbar_window.rs`、`settings.rs`) | **D1 + D3 + D4** | 仅跑 `cargo test`，未启动实机校验单实例唤醒、零黑窗、`:18765` Origin `403` 拦截、UIA 网速条及注册表开机自启 |
-| **`modules/devtools/web/` 与 `modules/devtools/ui/`** | **D1 + D3** | 仅在 `vite` 开发服预览通过，未执行 `npm run build` 核验 `ui/index.html` 经典 IIFE 剥离与三端实机加载零白屏 |
-| **`plugins/a8-agent-mind/`** (`sidecars/panel/main.mjs`、`agents/`、`skills/`、`scripts/`、`decisions/`、`dsh/`) | **D1 + D5** | 改完 Agent/技能/Sidecar 后未跑 `check_plugin_agents.py`、`scan_docs_sync.mjs`、`judge_router.py`、`test_statechart_engine.mjs` 与 `:18766` Token/Origin 实测；改 `dsh/` 适配层却未重装 bundle、未在新会话核验技能编目与 `a8-mind-rules` 常驻段 |
+| **`modules/devtools/` Rust 宿主** (`main.rs`、`sidecar.rs`、`agent_mind.rs`、`drift_log.rs`、`net_speed.rs`、`taskbar_window.rs`、`hotkey.rs`、`shot.rs`、`diag.rs`、`settings.rs`) | **D1 + D3 + D4** | 仅跑 `cargo test`，未启动实机校验单实例唤醒、零黑窗、`:18765` Origin `403` 拦截、UIA 网速条、`Ctrl+Alt+A` 多屏截图与注册表开机自启 |
+| **`modules/devtools/web/` 与 `modules/devtools/ui/`** | **D1 + D3** | 仅在 `vite` 开发服预览通过，未执行 `npm run build` 核验 `ui/index.html` 与独立轻包 `ui/shot.{html,js,css}` 经典 IIFE 输出及三端零白屏 |
+| **`plugins/a8-agent-mind/`** (`sidecars/panel/{main,drift_log}.mjs`、`mcp/drift_sensor.mjs`、`agents/`、`skills/`、`scripts/`、`decisions/`、`dsh/`) | **D1 + D5** | 改完 Agent/技能/MCP/Sidecar 后未跑 `check_plugin_agents.py`、`scan_docs_sync.mjs`、`judge_router.py`、`test_statechart_engine.mjs`、`drift_sensor.mjs` 与 `:18766` Token/Origin 实测；改 `dsh/` 适配层却未重装 bundle、未在新会话核验技能编目与 `a8-mind-rules` 常驻段 |
 | **`scripts/lints/` 与 `scripts/release.mjs`** | **D1 + D6** | 仅改单一检查脚本未跑全套 4 项门禁，或未通过 `release.mjs` 核验 `dist/` 产物完整性与 `SHA256SUMS.txt` |
 
 ---
@@ -56,7 +56,7 @@
 ### D3：三端同源 IIFE 构建、防白屏与 Origin `403` 安全边界实机
 - **前置条件**：`modules/devtools/web/` 已安装依赖（`npm ci`/`npm install`）；分别准备桌面端/进程内看板与插件 Sidecar。
 - **启动与探活**：
-  - 构建并静态查验产物：`cd modules/devtools/web; npm run build; cd ../../..`（必跑 `tsc -b && vite build`；本机 `oxlint` 原生绑定正常时可选加跑 `npm run lint`）；
+  - 构建并静态查验产物：`cd modules/devtools/web; npm run build; cd ../../..`（必跑 `tsc -b && vite build && vite build --config vite.config.shot.ts`；本机 `oxlint` 原生绑定正常时可选加跑 `npm run lint`）；
   - 入口 1（桌面端）：`.\start.bat`（或 `cargo run -p devtools`）；
   - 入口 2（进程内 Web `:18765`，`sidecar.rs`）：桌面端点击「浏览器独立打开」后，探活 `http://127.0.0.1:18765/api/agent-mind/overview`；
   - 入口 3（插件 Sidecar `:18766`，`plugins/a8-agent-mind/sidecars/panel/main.mjs`）：`node plugins/a8-agent-mind/sidecars/panel/main.mjs`，确认输出 `Dashboard ready on http://127.0.0.1:18766`。
@@ -69,7 +69,7 @@
   curl.exe -i -s -X POST -H "Content-Type: text/plain" -d "{}" http://127.0.0.1:18765/api/agent-mind/git/diff
   ```
 - **真通过物理判据**：
-  1. `modules/devtools/ui/index.html` 与 `ui/preload.js`、`ui/assets/index.js` 真实存在，HTML 中**绝对不含 `type="module"` 与 `crossorigin`**，仅使用 `./preload.js` 与 `<script defer src="./assets/index.js"></script>`（Vite `base: './'` + `format: 'iife'`）；
+  1. `modules/devtools/ui/index.html` 与 `ui/preload.js`、`ui/assets/index.js` 及独立截图轻包 `ui/shot.html`、`ui/shot.js`、`ui/shot.css` 真实存在，HTML 中**绝对不含 `type="module"` 与 `crossorigin`**，分别使用 `./preload.js` + `<script defer src="./assets/index.js"></script>` 与 `<script defer src="./shot.js"></script>`（Vite `base: './'` + `format: 'iife'`）；
   2. 三端（桌面主窗、`:18765`、`:18766`）打开页面全部正常渲染，浏览器控制台 `0` 报错无白屏；`AgentMindView` 与 `CodeReviewTab` 对无 `.git` 仓库显式显示 `无 Git` 提示；`常青文档` 页签含 `术语表`、`验证地图` 与 `evergreen` 文档（含 `.html` 可视化指南 `iframe` 沙箱预览、深浅色同步与全屏切换）；
   3. 静态 `GET`/`HEAD` 资源与 `OPTIONS` 放行并返回 `Cache-Control: no-store` 与 `Access-Control-Allow-Origin: *`；`/api/` 对无 `Origin`、`Origin: null`、`plugin://`、`tauri://`、`127.0.0.1`/`localhost` 返回 `200`，对外部 Origin（如 `https://evil.example.com`）严格返回 **`403 Forbidden`**；非 JSON `POST` 返回 **`415`**；设置 `ANTIGRAVITY_SIDECAR_UI_TOKEN` 时访问 `/_sidecar/*` 缺少或错传 `X-Sidecar-Token` 返回 **`401`**；提案路径含 `..`/`\`/`:`/`~` 一律拦截报错。
 - **第一现场日志路径**：`modules/devtools/ui/index.html`、浏览器 DevTools 控制台与 Network 面板、`plugins/a8-agent-mind/sidecars/panel/main.mjs` 标准输出。
@@ -85,8 +85,9 @@
      Get-Content "$env:LOCALAPPDATA\cowlink\devtools_settings.json"
      Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "a8-devtools" -ErrorAction SilentlyContinue
      ```
+  4. **全局截图快捷键与多屏冻结覆盖层**：按 `Ctrl+Alt+A`（或热键被占用时通过托盘提示确认并用托盘菜单「截图  Ctrl+Alt+A」）拉起 `shot-*` 冻结覆盖层，完成框选/标注后验证 `Enter`/双击写入系统剪贴板、保存 `a8-shot-*.png` 文件（取消弹窗时覆盖层正常恢复）及 `Esc` 关闭全部 `shot-*` 窗口无残留；再验证恢复路径：覆盖层卡住时**再按一次 `Ctrl+Alt+A` 会关闭旧会话并重新采集**（不得因旧会话存活而静默无响应）。
 - **真通过物理判据**：单实例锁生效；托盘 32×32 位图每 5000ms 更新，隐入托盘后停止向 WebView 发 `net-speed-update`；`devtools_settings.json` 的 `autostart` 与注册表键 `a8-devtools` 严格一致；托盘右键退出后 `:18765` 端口随主进程自动回收。
-- **第一现场日志路径**：`%LOCALAPPDATA%\cowlink\devtools_settings.json`、`%USERPROFILE%\.gemini\antigravity\daemon\hub_*.json`。
+- **第一现场日志路径**：`%LOCALAPPDATA%\cowlink\devtools.log`（`diag.rs` 诊断时间轴：`app`/`main`/`taskbar`/`alert`/`shot`/`hotkey`/`foreground`）、`%LOCALAPPDATA%\cowlink\devtools_settings.json`、`%USERPROFILE%\.gemini\antigravity\daemon\hub_*.json`。
 
 ### D5：A8 Agent Mind 插件轻量确定性 Stop Hook、前置审查闸门、夜间扫描与裁判路由闭环
 - **前置条件**：Python 3（`py -3`）与 Node.js（`node`），仓库位于 Git 管理下；核验 DSH 侧时还需已安装 `@a8/dsh-agent-mind` bundle 的 desktop profile。
