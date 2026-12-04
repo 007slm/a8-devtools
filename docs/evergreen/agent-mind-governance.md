@@ -14,13 +14,13 @@
 - **非 Git 目录与驱动器根显式警示**：无 `.git` 或驱动器根（如 `C:\`）由 DevTools / Sidecar UI 的 `has_git` 显式警示并跳过 Diff 审核与 `/a8-commit`，不做启发式扫盘。
 - **Agent 与 Rule frontmatter 强制契约**：`plugins/*/agents/*.md` 必须显式声明 `subagent: true`、`mainAgent: false` 与单行 `tools: [...]`（防止被静默降级为只读 9 工具集）；`plugins/*/rules/*.md` 与 `.agents/rules/*.md` 中非 `AGENTS.md`/`GEMINI.md` 的规则文件必须显式声明合法 YAML frontmatter `trigger:`（如 `trigger: always_on`），否则 Antigravity 会静默跳过注入（见 [全局 Mind 规则失效复盘](../records/20261124-BUG-插件与治理-全局Mind规则丢失always_on失效与工作记录门禁补强.md)）。
 - **3 大高耗 Token 动作禁自动触发**：浏览器 UI 自动化（`/a8-ui-verify`）、多方案交叉对比/独立对抗子代理、重型端到端反复跑测与多轮 A/B 压测循环，仅用户显式点名时启用；日常以轻量编译与局部单测为主（静态 Lint 由 `Stop` Hook 自动兜底）。
-- **可逆先干与连败 2 次熔断**：路线对齐且可逆时直接完成并附 `[实测]` / `[推断]` / `[待确认]` 汇报；同一前提连续 2 次修同一门禁失败必须停笔写前提并做实验证伪，严禁第 3 次盲补（`mind-rules.md` 第四节）。
+- **可逆先干、实证优先与连败 2 次熔断**：路线对齐且可逆时直接完成并附 `[实测]` / `[推断]` / `[待确认]` 汇报；排障归因与边界行为先立假设跑最小实验拿一手实测（`prove empirically`），同一前提连续 2 次修同一门禁失败必须停笔写前提并做实验证伪，严禁第 3 次盲补（`mind-rules.md` 第四节）。
 
 ---
 
 ## 2. 5 级防线阶梯与对称双域存储
 
-防线沉淀遵循 **架构消除 > 编译器类型约束 > 带改法提示的静态 Lint（`scripts/lints/*.mjs|*.py`） > 语义 Decision（`*.decision.json`）/ 行为单测 > 自然语言 Rule（`mind-rules.md` / `.agents/rules/redline.md`）**；插件包 `plugin.json` 当前版本为 `1.5.0`：
+防线沉淀遵循 **架构消除 > 编译器类型约束 > 带改法提示的静态 Lint（`scripts/lints/*.mjs|*.py`） > 语义 Decision（`*.decision.json`）/ 行为单测 > 自然语言 Rule（`mind-rules.md` / `.agents/rules/redline.md`）**；插件包 `plugin.json` 当前版本为 `1.6.0`：
 
 | 层级（三线职责） | 全局通用存放位置 | 单仓专属存放位置 | 触发时机与执行方式 |
 | :--- | :--- | :--- | :--- |
@@ -73,8 +73,8 @@
 - **11 大核心技能（2 自动内功 + 9 手动大招）**：自动内功 `a8-workflow`（`SKILL.md` + 5 份精简场景指南 `analyze`/`bug-fix`/`perf`/`feature`/`long-task` + `references/pstack-source-map.md`，改编自 `pstack v0.15.48` MIT；1～2 行小改免开）、`a8-ui-design`；手动大招包括事前 `/a8-prompt`（严禁改码，答专家 4 问重写即停）、`/a8-brain`（个人 LLM Wiki 知识大脑与概念定名重构，纯手动零日常开销）与 `/a8-statechart`（高危并发/协议状态机零依赖 Node.js BFS 穷举检验［Safety/死锁/反向可达陷阱］与 Mermaid 状态图，纯手动零日常开销）、事中 `/a8-judge`（平时不自动触发）、`/a8-dsh-review` 与 `/a8-ui-verify`（脚本落 `scripts/tests/ui-verify/`、产物落 `logs/ui-verify/`）、事后 `/a8-trace`（7 列 TSV 账本落 `logs/trace-*.tsv` + 防公式注入）、`/a8-commit` 与 `/a8-improve`。
 - **DSH 深度终审（`/a8-dsh-review` · `dsh-reviewer` + `review.ps1`）**：默认 `ReasoningEffort = medium`，需求锚定先行（传原始需求与 Non-Goals，依赖 DSH 原生 `@deepseek-ai/dsh-agent-instructions` 加载 `AGENTS.md` 不重复搬运）；仅真实 Bug ($F \times S \ge 10$) 或破损需求可阻断，无缺陷直给 `PASSED`；`Round 1` 启干净新会话、`Round >= 2` 复用会话并冻结战线（硬上限 3 轮、分歧早停交人）；`ProcessStartInfo` 分离 `stdout`/`stderr`，归档至 `reviews/<repoSlug>/`（已 `.gitignore`）。
 - **DSH 双宿主适配层（`plugins/a8-agent-mind/dsh/` bundle）**：Antigravity 清单（`plugin.json`/`hooks.json`/`config.json`/`agents/*.md`）原样保留，DSH 侧只加薄 bundle——`a8-skill-root` 以 `includeDefaultRoots: false` 把插件自身 `skills/` 注册为宿主级技能 provider（正文按需加载，`/a8-commit` 等写法由技能手势注入正文），`a8-mind` 读 `dsh/governance.md` 注册固定顺序的 `a8-mind-rules` 提示段（`maxSectionBytes: 6000`，全文 `rules/mind-rules.md` 按需读）。技能根由 patch 表达式从 profile 的 `node_modules` 反查本包真实路径后向上探测，找不到即显式报错而非静默空编目。**边界**：不挂回合级 Stop Hook（机械 Lint 归 `/a8-commit` 第 2 步）、`agents/*.md` 待迁移为 agent preset、看板与 `<agent-embed>` 卡片未移植。
-- **经验精炼（`/a8-improve`）**：主会话零子代理执行五维纠偏提取（含 6 个月保质期；**仅当本会话已总结出候选项时**抽查最近 3～5 个历史会话佐证，无候选直报零新增）、5 级防线阶梯与规则-强制器配对体检，并按需加载 `references/card-and-eval.md` 生成 `improve_card.html` 提案、6 节确认清单与破坏抓虫正反实证门（`SKILL.md` 与 `design.md` 均通过脚本路径路由解耦，严控 `< 20,000 B`）。
-- **Harness 可观测与上下文预算**：`decisions_client.py` 原子写入 `harness_metrics.jsonl`（分池保留 200 条 Hook + 1000 条检查器记录，驱动「可观测」14 日趋势与长期零违规清理提醒）；`TOKENS.md`（`< 1 KB`）固化 5 条上下文节流规则。
+- **经验精炼（`/a8-improve`）**：主会话零子代理执行五维纠偏提取（含 6 个月保质期；**仅当本会话已总结出候选项时**抽查最近 3～5 个历史会话佐证，无候选直报零新增）、5 级防线阶梯与规则-强制器配对体检，并按需加载 `references/card-and-eval.md` 生成 `improve_card.html` 提案、6 节确认清单与破坏抓虫正反实证门；规则文件纯文本落盘，严禁写入 HTML 注释、日期变更日志或原话摘录（`SKILL.md` 与 `design.md` 均通过脚本路径路由解耦，严控 `< 20,000 B`）。
+- **Harness 可观测、上下文漂移传感与上下文预算**：`decisions_client.py` 原子写入 `harness_metrics.jsonl`（分池保留 200 条 Hook + 1000 条检查器记录，驱动「可观测」14 日趋势与长期零违规清理提醒）；插件经 `mcp_config.json` 预加载零依赖 MCP 服务器 `a8-agent-mind-drift`（`mcp/drift_sensor.mjs`），仅暴露 `report_inconsistency(category: "conflict" | "stale")`（刻意不设 `duplicate` 防轮次浪费），将日常撞见的文档/规则冲突与过时失配静默追加至 `${PLUGIN_DATA}/context_drift.jsonl`，供看板「心智治理 → 上下文漂移」与夜间 `docs-sync` 消费（详见 [上下文漂移被动传感器 SPEC](../records/20261203-SPEC-工作台与插件看板-上下文漂移被动传感器MCP工具与治理看板.md)）；`TOKENS.md`（`< 1 KB`）固化 5 条上下文节流规则。
 - **本仓 `scripts/lints/` 机械门禁矩阵（4 项核心门禁）**：
   - `check_swallowed_exceptions.mjs`：拦截空 `catch`、仅打日志吞异常与无意义原样 `throw e`；
   - `check_workspace_hygiene.mjs`：守卫 `AGENTS.md` / `GEMINI.md`、规则、`plugins/*/skills/*/SKILL.md`、`agents/*.md` 与 `design.md` 均 `<= 20,000 B`（防 `24,000 B` 截断），校验 `plugins/*/rules/*.md` 与 `.agents/rules/*.md` 的激活契约（`RULE_ACTIVATION_CONTRACT`，非 `AGENTS.md`/`GEMINI.md` 必含合法 `trigger:` frontmatter），并禁建 `> 12` 行未委托 Node 的 `.ps1`；

@@ -43,6 +43,7 @@ tools: [read_file, edit_file, write_file, run_command, manage_task]
 ### 第 1 步：摸清增量范围与现有地图
 1. 读取目标仓库根目录 `AGENTS.md`，检查 `docs/glossary.md`、`docs/verify.md`、`docs/evergreen/*.md` 与 `docs/records/*.md`（及仓库中存在的形式化模型如 `*.qnt`）；
 2. 若由定时预检脚本触发，优先依据 `scan_docs_sync.mjs` 输出的 `changed_code_files`、`settled_changed_records`、`in_flight_records`（避让禁改）、`broken_links`、`unmarked_superseded_records` 与 `size_warnings` 锁定排查重点；并通过 `git status --short` / `git diff --name-only HEAD` 核对现场变动。
+3. 同时抽查插件数据目录 `%USERPROFILE%\.gemini\antigravity\plugin_data\a8-agent-mind\context_drift.jsonl` 中对应仓库 `status == "open"` 的被动漂移线索（`conflict` / `stale`），在核验真实源码后一并校准文档并在汇报中列出可标记解决的记录 ID。
 
 ### 第 2 步：对照真实源码核验事实与模型漂移
 1. 读取受改动影响的真实源码、构建配置与测试脚本，核对白天顺手快更可能遗漏的细节：

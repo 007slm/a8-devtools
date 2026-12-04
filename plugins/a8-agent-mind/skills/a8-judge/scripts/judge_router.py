@@ -456,12 +456,6 @@ CATEGORY_BY_SECTION = (
     ("强制交卷检查", None),
 )
 
-ANCHOR_DATE_RE = re.compile(r"^<!--\s*(\d{4}-\d{2}-\d{2})\s*:\s*(.+?)\s*-->$")
-INLINE_JUDGE_RE = re.compile(
-    r"<!--\s*Judge-Category:\s*([a-zA-Z0-9_]+)(?:\s*\|\s*Triggers:\s*([^>]+?))?\s*-->"
-)
-
-
 def _derive_keywords_from_text(text: str) -> list:
     """Extracts ASCII code symbols / backticked tokens from rule prose for router matching."""
     found = []
@@ -480,7 +474,7 @@ def _resolve_section_category(heading: str, current: str | None) -> str | None:
 
 
 def parse_rule_file(file_path: Path, category_override: str = None) -> list:
-    """Parses frontmatter, inline Judge-Category tags, and bullet rules (preserving date anchors as metadata)."""
+    """Parses frontmatter and top-level bullet rules from a clean Markdown rule file."""
     content = file_path.read_text(encoding="utf-8", errors="replace")
     rule_id = file_path.stem
     name = file_path.stem
@@ -520,7 +514,7 @@ def parse_rule_file(file_path: Path, category_override: str = None) -> list:
             "source": str(file_path.name),
         })
 
-    # Always parse body bullet rules + attach inline annotations & <!-- YYYY-MM-DD: "..." --> anchors
+    # Parse body bullet rules by section heading category
     current_cat: str | None = default_category
     last_top_rule: dict | None = None
     lines = content.splitlines()
@@ -535,35 +529,19 @@ def parse_rule_file(file_path: Path, category_override: str = None) -> list:
             last_top_rule = None
             continue
 
-        # Attach <!-- YYYY-MM-DD: "..." --> to the enclosing top-level rule instead of hiding other bullets
-        if ANCHOR_DATE_RE.match(stripped):
-            if last_top_rule is not None:
-                last_top_rule["anchor"] = stripped
-            continue
-
         # Top-level rule bullet (- **Title**：... or - **Title**: ...) without leading indentation
         is_top_bullet = line.startswith("- **") and ("：" in stripped or ":" in stripped)
         if is_top_bullet:
-            inline_match = INLINE_JUDGE_RE.search(stripped)
-            clean_stripped = INLINE_JUDGE_RE.sub("", stripped).strip() if inline_match else stripped
-            if current_cat is None and not (inline_match and inline_match.group(1).strip() in ALL_CATEGORIES):
+            if current_cat is None:
                 # Non-code section (e.g., Persona/Collaboration) excluded from code diff judging
                 last_top_rule = None
                 continue
-            sep = "：" if "：" in clean_stripped else ":"
-            title_part, body_part = clean_stripped.split(sep, 1)
+            sep = "：" if "：" in stripped else ":"
+            title_part, body_part = stripped.split(sep, 1)
             clean_title = title_part.strip("- *[]")
             # Override per-item if the title explicitly belongs to boundary closure
             item_cat = "topology_and_boundaries" if "职责边界" in clean_title else (current_cat or "implementation_hygiene")
-            tokens = _derive_keywords_from_text(clean_stripped)
-            if inline_match:
-                cat_id = inline_match.group(1).strip()
-                if cat_id in ALL_CATEGORIES:
-                    item_cat = cat_id
-                raw_triggers = inline_match.group(2) or ""
-                for tk in (t.strip() for t in raw_triggers.split(",") if t.strip()):
-                    if tk not in tokens:
-                        tokens.append(tk)
+            tokens = _derive_keywords_from_text(stripped)
             rule_obj = {
                 "id": f"{file_path.stem}_rule_{idx}",
                 "name": clean_title[:80],
@@ -575,31 +553,6 @@ def parse_rule_file(file_path: Path, category_override: str = None) -> list:
             }
             parsed_rules.append(rule_obj)
             last_top_rule = rule_obj
-            continue
-
-        # Attach <!-- Judge-Category: ... | Triggers: ... --> to the enclosing top-level rule (or emit standalone if outside)
-        inline_match = INLINE_JUDGE_RE.search(stripped)
-        if inline_match:
-            cat_id = inline_match.group(1).strip()
-            raw_triggers = inline_match.group(2) or ""
-            inline_tokens = [t.strip() for t in raw_triggers.split(",") if t.strip()]
-            if last_top_rule is not None:
-                if cat_id in ALL_CATEGORIES:
-                    last_top_rule["category"] = cat_id
-                existing = last_top_rule["tokens"]
-                for tk in inline_tokens:
-                    if tk not in existing:
-                        existing.append(tk)
-            elif cat_id in ALL_CATEGORIES:
-                parsed_rules.append({
-                    "id": f"{file_path.stem}_inline_{idx}",
-                    "name": f"{file_path.name}#{idx}",
-                    "category": cat_id,
-                    "tokens": inline_tokens,
-                    "file_patterns": [],
-                    "description": stripped[:300],
-                    "source": str(file_path.name),
-                })
             continue
 
         if last_top_rule is not None and line.startswith("  ") and not stripped.startswith("- **原因 (Why)**"):

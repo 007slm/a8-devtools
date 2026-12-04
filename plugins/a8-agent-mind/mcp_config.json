@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "a8-agent-mind-drift": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/mcp/drift_sensor.mjs",
+        "--data_dir=${PLUGIN_DATA}"
+      ]
+    }
+  }
+}

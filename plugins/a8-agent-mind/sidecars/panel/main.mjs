@@ -26,6 +26,15 @@ import {
   scanBrainWikiOverview,
   setBrainWikiDir,
 } from './brain_wiki.mjs';
+import {
+  buildDriftFixPrompt,
+  clearResolvedContextDrifts,
+  deleteContextDriftItem,
+  getContextDriftOverview,
+  readDriftRecords,
+  resolveDriftDataDir,
+  updateContextDriftStatus,
+} from './drift_log.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const pluginRoot = resolve(__dirname, '..', '..');
@@ -2212,6 +2221,75 @@ const server = createServer(async (req, res) => {
       const { wikiDir } = resolveWikiDirForPlugin(pluginRoot);
       ensureBrainWikiScaffold(wikiDir);
       const defaults = buildBrainLaunchPrompt(wikiDir, body.mode, body.rel_path, body.topic);
+      const convTitle = String(body.title || '').trim() || defaults.title;
+      const convPrompt = String(body.prompt || '').trim() || defaults.prompt;
+      const parsed = invokeAgentApi(['new-conversation', '--title', convTitle, convPrompt], {
+        projectId: process.env.ANTIGRAVITY_PROJECT_ID,
+      });
+      sendJson(
+        res,
+        200,
+        {
+          ok: true,
+          data: {
+            conversation_id: extractConversationId(parsed),
+            focused_antigravity: true,
+            method: 'agentapi',
+          },
+        },
+        headers,
+      );
+      return;
+    }
+
+    if (method === 'GET' && urlPath === '/api/agent-mind/drift/overview') {
+      const data = getContextDriftOverview(pluginRoot);
+      sendJson(res, 200, { ok: true, data }, headers);
+      return;
+    }
+
+    if (method === 'POST' && urlPath === '/api/agent-mind/drift/status') {
+      const body = await readJsonBody(req);
+      const data = updateContextDriftStatus(body.id, body.status);
+      sendJson(res, 200, { ok: true, data }, headers);
+      return;
+    }
+
+    if (method === 'POST' && urlPath === '/api/agent-mind/drift/delete') {
+      const body = await readJsonBody(req);
+      deleteContextDriftItem(body.id);
+      sendJson(res, 200, { ok: true, data: null }, headers);
+      return;
+    }
+
+    if (method === 'POST' && urlPath === '/api/agent-mind/drift/clear-resolved') {
+      const data = clearResolvedContextDrifts();
+      sendJson(res, 200, { ok: true, data }, headers);
+      return;
+    }
+
+    if (method === 'POST' && urlPath === '/api/agent-mind/drift/open-dir') {
+      const dir = resolveDriftDataDir();
+      if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+      const cmd =
+        process.platform === 'win32'
+          ? 'explorer.exe'
+          : process.platform === 'darwin'
+            ? 'open'
+            : 'xdg-open';
+      const child = spawn(cmd, [dir], { detached: true, windowsHide: true, stdio: 'ignore' });
+      child.unref();
+      sendJson(res, 200, { ok: true, data: null }, headers);
+      return;
+    }
+
+    if (method === 'POST' && urlPath === '/api/agent-mind/drift/fix') {
+      const body = await readJsonBody(req);
+      const logPath = join(resolveDriftDataDir(), 'context_drift.jsonl');
+      const { items } = readDriftRecords(logPath);
+      const item = items.find((it) => it.id === String(body.id || '').trim());
+      if (!item) throw new Error(`未找到漂移记录: ${body.id}`);
+      const defaults = buildDriftFixPrompt(item);
       const convTitle = String(body.title || '').trim() || defaults.title;
       const convPrompt = String(body.prompt || '').trim() || defaults.prompt;
       const parsed = invokeAgentApi(['new-conversation', '--title', convTitle, convPrompt], {
