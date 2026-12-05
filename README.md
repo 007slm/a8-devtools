@@ -36,55 +36,55 @@
 
 > 真实运行界面，每个菜单一张。点击图片可查看原图。
 
-[![仓库地图](assets/screenshots/repo-map.png)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/repo-map.png?raw=true)
+[![仓库地图](assets/screenshots/repo-map.webp)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/repo-map.webp?raw=true)
 
 <sub>**仓库地图**：多仓库角色、Git 状态与文档计数一屏看清</sub>
 
-[![规则规范](assets/screenshots/rules.png)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/rules.png?raw=true)
+[![规则规范](assets/screenshots/rules.webp)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/rules.webp?raw=true)
 
 <sub>**规则规范**：规则、检查与判定分开管，预算一眼可见</sub>
 
-[![终审记录](assets/screenshots/reviews.png)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/reviews.png?raw=true)
+[![终审记录](assets/screenshots/reviews.webp)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/reviews.webp?raw=true)
 
 <sub>**终审记录**：AI 改动的事后复盘与通过率</sub>
 
-[![上下文漂移](assets/screenshots/drift.png)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/drift.png?raw=true)
+[![上下文漂移](assets/screenshots/drift.webp)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/drift.webp?raw=true)
 
 <sub>**上下文漂移**：自动发现规则与文档冲突</sub>
 
-[![可观测](assets/screenshots/observability.png)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/observability.png?raw=true)
+[![可观测](assets/screenshots/observability.webp)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/observability.webp?raw=true)
 
 <sub>**可观测**：门禁趋势、置信度与提案采纳率</sub>
 
-[![每日提案](assets/screenshots/proposals.png)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/proposals.png?raw=true)
+[![每日提案](assets/screenshots/proposals.webp)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/proposals.webp?raw=true)
 
 <sub>**每日提案**：每天一份 AI 改进建议，四态流转</sub>
 
-[![知识大脑](assets/screenshots/brain.png)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/brain.png?raw=true)
+[![知识大脑](assets/screenshots/brain.webp)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/brain.webp?raw=true)
 
 <sub>**知识大脑**：个人知识库、双向链接与素材收件箱</sub>
 
-[![代码审核](assets/screenshots/code-review.png)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/code-review.png?raw=true)
+[![代码审核](assets/screenshots/code-review.webp)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/code-review.webp?raw=true)
 
 <sub>**代码审核**：提交前逐行审 Diff，批注直接回传 AI</sub>
 
-[![虚拟镜像映射](assets/screenshots/workspaces.png)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/workspaces.png?raw=true)
+[![虚拟镜像映射](assets/screenshots/workspaces.webp)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/workspaces.webp?raw=true)
 
 <sub>**虚拟镜像映射**：秒级工作区与实时磁盘节省</sub>
 
-[![Hosts 维护](assets/screenshots/hosts.png)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/hosts.png?raw=true)
+[![Hosts 维护](assets/screenshots/hosts.webp)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/hosts.webp?raw=true)
 
 <sub>**Hosts 维护**：本地域名一键切换</sub>
 
-[![偏好设置](assets/screenshots/settings.png)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/settings.png?raw=true)
+[![偏好设置](assets/screenshots/settings.webp)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/settings.webp?raw=true)
 
 <sub>**偏好设置**：任务栏网速条、开机自启与远控提醒</sub>
 
-[![内核与驱动](assets/screenshots/doctor.png)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/doctor.png?raw=true)
+[![内核与驱动](assets/screenshots/doctor.webp)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/doctor.webp?raw=true)
 
 <sub>**内核与驱动**：WinFsp / BindFlt 一键体检与安装</sub>
 
-[![模型参数](assets/screenshots/model.png)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/model.png?raw=true)
+[![模型参数](assets/screenshots/model.webp)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/model.webp?raw=true)
 
 <sub>**模型参数**：裁决模型、阈值与接口端点</sub>
 

@@ -38,7 +38,7 @@
    - `stop_reflect.py`（`_classify_doc_path_role`）显式将 `docs/glossary.md` 与 `docs/verify.md` 归为 `"evergreen"` 防 Stop Hook 死循环（`evergreen/` 下仅 `.md` 归 `"evergreen"`，`.html` 归 `"other_doc"`；`check_stop_hook_invariants.py` 增补第 20 项不变量）；`judge_router.py`（`get_relevant_docs_for_files`）显式跳过 `.html`/`.htm` 防撑爆裁判上下文；
    - Rust（`agent_mind.rs`：`classify_repo_doc_tier`、`scan_repo_docs`、`tier_rank`）与 Sidecar（`main.mjs`：`classifyRepoDocTier`、`scanRepoDocs`、`tierRank`）递归扫描 `docs/**/*.{md,html}`，对称识别 `verify.md` -> `("verify", "VERIFY")` 与 `.html` -> `doc_type = "HTML"`（提取 `<title>`、`estimated_tokens = 0`、同 tier 置顶），排序为 `glossary (0) -> verify (1) -> evergreen (2) -> record (3) -> deferred (4) -> other (5)`，`is_allowed_repo_governance_rel` 对 `docs/**/*.{md,html}` 仅只读放行、禁止写入；
    - 前端 `RepoDocsBrowser.tsx` 渲染 violet 细线「验证地图」Tag 与 blue 细线「可视化」Tag，对 `.html` 采用 `<iframe sandbox="allow-scripts" srcDoc=...>` 沙箱预览、同步宿主 `data-theme="light|dark"` 并支持全屏切换；`AgentMindView.tsx` 同步 `scopedDocTierCounts` / `repoDocsStatsByRepo`、卡片「验证地图」角标、「常青文档」Tab 计数与 `onOpenDocLink` 跳转；
-   - 落盘资产：`E:\a8-devtools\docs\evergreen\AI-研发工作流可视化指南.html`（四大能力、6 步顺序、7 大核心技能分工［3 自动内功 + 4 手动大招］与 8 种实战话术）、`E:\a8-devtools\docs\verify.md`（6 模块 + D1~D6 + 4 类本地环境盲区）与 `E:\a8-turbo\docs\verify.md`（8 模块 + S1~S7 + BeX5 只读红线 + Quint `.qnt` + 4 类盲区 + 7 条基准核查规范），两仓 `docs/glossary.md` 均补入「验证地图」词条。
+   - 落盘资产：`E:\a8-devtools\docs\evergreen\AI-研发工作流可视化指南.html`（四大能力、6 步顺序、7 大核心技能分工［3 自动内功 + 4 手动大招］与 8 种实战话术）、`E:\a8-devtools\docs\verify.md`（6 模块 + D1~D6 + 4 类本地环境盲区）与 `E:\a8-turbo\docs\verify.md`（8 模块 + S1~S7 + LegacyHost 只读红线 + Quint `.qnt` + 4 类盲区 + 7 条基准核查规范），两仓 `docs/glossary.md` 均补入「验证地图」词条。
 
 ### 2.2 被否决的备选方案与重评触发条件
 
@@ -86,7 +86,7 @@
 - **未覆盖 / 依赖边界**：
   - 新 `a8-workflow`（含 `perf` 调优、`long-task` 账本与多阶段协同）尚未在真实 `E:\a8-turbo` CDC/gRPC 长任务中实战跑完，实战体验待后续任务检验；
   - 前端 `RepoDocsBrowser.tsx` 与 `AgentMindView.tsx` 更新后已完成 `npm run build` 与 Sidecar HTTP 接口校验，但本轮未拉起桌面端 `a8-devtools.exe` 实机目视复核深浅色切换与点击跳转；
-  - 本机 `@oxlint/binding-win32-x64-msvc` 异常导致 `npm run lint`（`oxlint`）未跑通；`Stop` Hook 第 20 项测试使用 Mock `call_decisions_api`，线上 API 真实网络表现及 `a8-turbo` S1~S7 实机表面（Oracle/BeX5/Native）未在本轮重跑。
+  - 本机 `@oxlint/binding-win32-x64-msvc` 异常导致 `npm run lint`（`oxlint`）未跑通；`Stop` Hook 第 20 项测试使用 Mock `call_decisions_api`，线上 API 真实网络表现及 `a8-turbo` S1~S7 实机表面（Oracle/LegacyHost/Native）未在本轮重跑。
 
 ## 4. 对常青文档的影响
 

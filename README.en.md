@@ -36,55 +36,55 @@
 
 > Real running UI, one image per menu. The UI language is Chinese. Click any image for the full-resolution original.
 
-[![Repo Map](assets/screenshots/repo-map.png)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/repo-map.png?raw=true)
+[![Repo Map](assets/screenshots/repo-map.webp)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/repo-map.webp?raw=true)
 
 <sub>**Repo Map**: roles, Git status and document counts across repositories</sub>
 
-[![Rules](assets/screenshots/rules.png)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/rules.png?raw=true)
+[![Rules](assets/screenshots/rules.webp)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/rules.webp?raw=true)
 
 <sub>**Rules**: rules, checks and verdicts kept separate, with a visible budget</sub>
 
-[![Reviews](assets/screenshots/reviews.png)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/reviews.png?raw=true)
+[![Reviews](assets/screenshots/reviews.webp)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/reviews.webp?raw=true)
 
 <sub>**Reviews**: post-change review history and pass rate</sub>
 
-[![Context Drift](assets/screenshots/drift.png)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/drift.png?raw=true)
+[![Context Drift](assets/screenshots/drift.webp)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/drift.webp?raw=true)
 
 <sub>**Context Drift**: catches rule and documentation conflicts automatically</sub>
 
-[![Observability](assets/screenshots/observability.png)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/observability.png?raw=true)
+[![Observability](assets/screenshots/observability.webp)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/observability.webp?raw=true)
 
 <sub>**Observability**: gate trends, confidence and proposal adoption</sub>
 
-[![Daily Proposals](assets/screenshots/proposals.png)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/proposals.png?raw=true)
+[![Daily Proposals](assets/screenshots/proposals.webp)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/proposals.webp?raw=true)
 
 <sub>**Daily Proposals**: one AI improvement digest per day, with a four-state workflow</sub>
 
-[![Knowledge Base](assets/screenshots/brain.png)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/brain.png?raw=true)
+[![Knowledge Base](assets/screenshots/brain.webp)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/brain.webp?raw=true)
 
 <sub>**Knowledge Base**: personal wiki, backlinks and a raw-note inbox</sub>
 
-[![Code Review](assets/screenshots/code-review.png)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/code-review.png?raw=true)
+[![Code Review](assets/screenshots/code-review.webp)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/code-review.webp?raw=true)
 
 <sub>**Code Review**: line-by-line diff before commit, annotations sent back to the AI</sub>
 
-[![Virtual Workspaces](assets/screenshots/workspaces.png)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/workspaces.png?raw=true)
+[![Virtual Workspaces](assets/screenshots/workspaces.webp)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/workspaces.webp?raw=true)
 
 <sub>**Virtual Workspaces**: workspaces in seconds with live disk savings</sub>
 
-[![Hosts](assets/screenshots/hosts.png)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/hosts.png?raw=true)
+[![Hosts](assets/screenshots/hosts.webp)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/hosts.webp?raw=true)
 
 <sub>**Hosts**: switch local domains in one place</sub>
 
-[![Preferences](assets/screenshots/settings.png)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/settings.png?raw=true)
+[![Preferences](assets/screenshots/settings.webp)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/settings.webp?raw=true)
 
 <sub>**Preferences**: taskbar speed bar, autostart and remote-share alerts</sub>
 
-[![Kernel & Drivers](assets/screenshots/doctor.png)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/doctor.png?raw=true)
+[![Kernel & Drivers](assets/screenshots/doctor.webp)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/doctor.webp?raw=true)
 
 <sub>**Kernel & Drivers**: one-click WinFsp / BindFlt check and install</sub>
 
-[![Model Parameters](assets/screenshots/model.png)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/model.png?raw=true)
+[![Model Parameters](assets/screenshots/model.webp)](https://github.com/007slm/a8-devtools/blob/master/assets/screenshots/model.webp?raw=true)
 
 <sub>**Model Parameters**: verdict model, threshold and endpoint</sub>
 
