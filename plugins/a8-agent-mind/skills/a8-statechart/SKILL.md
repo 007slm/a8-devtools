@@ -1,6 +1,7 @@
 ---
 name: a8-statechart
-description: "面向用户主动触发的高危并发与协议状态机穷举校验与 Mermaid 状态图生成技能。触发指令包括 /a8-statechart、状态机校验、穷举状态机、画状态转换图；日常写代码严禁自动触发。用可读的纯 JS/TS 写出状态机模型，经零依赖 Node.js BFS 引擎穷举全部可达态，自动检出 Safety 不变量违例、死锁（DEADLOCK）与不可逆死循环陷阱（TRAP），输出带红橙标记的 Mermaid stateDiagram-v2 与最短反例路径报告，并要求回真实代码 1:1 复现核验。"
+description: "高危并发与协议状态机 BFS 穷举检验与 Mermaid 状态图生成。触发：/a8-statechart、状态机校验、穷举状态机、画状态转换图；日常严禁自动触发。"
+disable-model-invocation: true
 ---
 
 # A8 Statechart · 高危状态机穷举检验与状态图 (`a8-statechart`)

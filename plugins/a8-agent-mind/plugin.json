@@ -8,6 +8,7 @@
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "结合个人知识大脑展开头脑风暴或整理素材 (/a8-brain)",
+    "以 Neon 编排把关并派 Herdr GUI (OpenCode/DeepSeek) 执行实现 (/a8-herdr)",
     "按标准化中文模板强制审查并提交推送代码 (/a8-commit)",
     "生成本轮开发过程 TSV 决策账本供深度审阅 (/a8-trace)",
     "发起跨文件 DSH 深度终审闭环 (/a8-dsh-review)",

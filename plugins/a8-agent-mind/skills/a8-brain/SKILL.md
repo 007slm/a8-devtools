@@ -1,6 +1,6 @@
 ---
 name: a8-brain
-description: "面向用户主动触发的个人 LLM Wiki 知识大脑与头脑风暴技能。触发指令包括 /a8-brain、A8 头脑风暴、头脑风暴、查知识库、整理知识库、知识库体检、/a8-brain 定名、/a8-brain reframe；日常写代码严禁自动触发。先读 index.md 低 Token 定位，再精读命中的 wiki/pages/ 条目辅助分析与方案碰撞；支持把模糊描述定名重构为精准专业术语与跨领域类比（Mode 4），也负责把 wiki/raw/ 随手记提炼分类、合并演进并建立 [[slug]] 双向链接，或执行知识库体检（Lint）。"
+description: "个人 LLM Wiki 知识大脑与头脑风暴。触发：/a8-brain、头脑风暴、查/整理知识库、知识库体检、/a8-brain 定名/reframe；日常写代码严禁自动触发。"
 ---
 
 # A8 Brain · 个人 LLM Wiki 知识大脑与头脑风暴 (`a8-brain`)

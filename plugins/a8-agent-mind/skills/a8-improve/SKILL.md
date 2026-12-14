@@ -1,6 +1,7 @@
 ---
 name: a8-improve
-description: "面向用户主动触发的工程经验复盘与规则库精炼技能。触发指令包括 /a8-improve、/复盘、/提升。不启动 Subagent，直接基于主会话第一现场：捕获五维纠偏信号，并由 Agent 自主决定按需抽查本机近期历史会话（transcript.jsonl）交叉验证候选项是否反复出现、是否值得沉淀（无需用户记参数），优先升格为 scripts/lints/ 机器检查，同时清理既有规则库中的无效、冲突与重复逻辑，输出交互式 Generative UI 卡片供人工编号确认落盘。"
+description: "基于当前现场与近期历史会话的工程复盘与规则/Lint 精炼。触发：/a8-improve、/复盘、/提升；未显式触发严禁自动调用。"
+disable-model-invocation: true
 ---
 
 # Experience & Rule Refinement (`a8-improve`)

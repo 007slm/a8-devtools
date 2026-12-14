@@ -1,6 +1,7 @@
 ---
 name: a8-ui-verify
-description: "面向用户主动触发的跨仓库 UI 自动化验证与验收技能。触发指令包括 /a8-ui-verify、/ui-verify、UI 验证、自动化界面测试。统一约定测试脚本目录 scripts/tests/ui-verify/ 与运行产物目录 logs/ui-verify/，确保零阻塞启动目标服务、真实浏览器交互断言、截图留证与可复现验收报告。"
+description: "跨仓库真实浏览器 UI 自动化验证与截图验收。触发：/a8-ui-verify、/ui-verify、UI 验证、自动化界面测试；严禁自动触发。"
+disable-model-invocation: true
 ---
 
 # UI Automated Verification Workflow (`a8-ui-verify`)

@@ -1,6 +1,7 @@
 ---
 name: a8-judge
-description: "通用语义架构红线裁判技能。作为 /a8-commit 提交前强制质量闸门的核心引擎（judge_router.py → Decisions API 概率初筛 → 告警或高危架构面派发 arch-judge 全仓语义终审），亦支持开发过程中手动输入 /a8-judge 提前体检。"
+description: "通用语义架构红线裁判（Decisions API 初筛 + arch-judge 终审）。供默认 /a8-commit Step 3 或手动 /a8-judge 调用；平时严禁自动触发。"
+disable-model-invocation: true
 ---
 
 # Semantic Architecture Judge (`a8-judge`)
