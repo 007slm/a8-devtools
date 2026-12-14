@@ -42,14 +42,14 @@ flowchart LR
 | **工作台主程序** (`modules/devtools`) | Tauri 2.0 桌面工作台、任务栏透明网速条、全局快捷键 `Ctrl+Alt+A` 多屏冻结截图与标注、Hosts 维护、Doctor 诊断、进程内 `:18765` 看板、Git 代码审核与 Grok 提案联动 | [`modules/devtools/`](file:///e:/a8-devtools/modules/devtools/) | `a8-devtools.exe` | `tauri = "2"`, `rfd`, `arboard`, `image`, `cowfs`, `windows` |
 | **写时复制文件系统** (`modules/cowfs`) | WinFsp 虚拟驱动、COW 状态机、原子 Copy-Up、源内 `.cowdiff` 自完整存储、`bindflt` 纯直通与服务自检 | [`modules/cowfs/`](file:///e:/a8-devtools/modules/cowfs/) | `cowfs.exe` & `libcowfs` | `winfsp`, `dashmap`, `parking_lot` |
 | **桌面角标扩展** (`modules/cowlink_overlay`) | 基于 `IShellIconOverlayIdentifier` 的零侵入 Explorer 左下角 `>_` 徽章 COM DLL（内嵌图标与 1.5s TTL 缓存） | [`modules/cowlink_overlay/`](file:///e:/a8-devtools/modules/cowlink_overlay/) | `cowlink_overlay.dll` | `windows`, `serde_json` |
-| **心智治理与复盘插件** (`plugins/a8-agent-mind`) | 通用 Antigravity 架构与文档治理插件（严控 11 大核心技能：2 自动内功 + 9 手动大招）：自动内功 `a8-workflow`（精简研发主线总控与 5 份场景指南）、`a8-ui-design`；手动大招 `/a8-prompt`（事前提示词深化重写）、`/a8-brain`（个人 LLM Wiki 知识大脑头脑风暴、概念定名重构、素材整理与体检）、`/a8-statechart`（零依赖 Node.js 高危并发/协议状态机 BFS 穷举检验与 Mermaid 状态图）、`/a8-judge`（Google Decisions API + `arch-judge`，平时不自动触发、默认嵌入 `/a8-commit` Step 3）、`/a8-dsh-review`（`dsh-reviewer` 终审）、`/a8-ui-verify`、`/a8-trace`（开发决策过程 TSV 账本）、`/a8-commit`（提交前强制红线审查、文档收口与标准化中文推送，支持 `fast`/`nopush`）、`/a8-improve`；配合夜间 20:00 `scan_docs_sync.mjs` / `docs-sync` 常青全量梳理、Sidecar 看板与 `mind-rules.md`；并提供 DSH 双宿主适配层 `dsh/` bundle（技能直通 + 常驻红线段） | [`plugins/a8-agent-mind/`](file:///e:/a8-devtools/plugins/a8-agent-mind/) | `a8-agent-mind` (Antigravity Plugin + DSH Bundle) | `Google Decisions API`, `DeepSeek Harness`, `Generative UI`, `bindflt` |
+| **心智治理与复盘插件** (`plugins/a8-agent-mind`) | 通用 Antigravity 架构与文档治理插件（严控 12 大核心技能：2 自动内功 + 10 手动大招）：自动内功 `a8-workflow`（精简研发主线总控与 5 份场景指南）、`a8-ui-design`；手动大招 `/a8-prompt`（事前提示词深化重写）、`/a8-brain`（个人 LLM Wiki 知识大脑头脑风暴、概念定名重构、素材整理与体检）、`/a8-statechart`（零依赖 Node.js 高危并发/协议状态机 BFS 穷举检验与 Mermaid 状态图）、`/a8-herdr`（Neon 编排把关 + `herdr-app` GUI 标签页 OpenCode/DeepSeek 外部执行与核心代码亲审）、`/a8-judge`（Google Decisions API + `arch-judge`，平时不自动触发、默认嵌入 `/a8-commit` Step 3）、`/a8-dsh-review`（`dsh-reviewer` 终审）、`/a8-ui-verify`、`/a8-trace`（开发决策过程 TSV 账本）、`/a8-commit`（提交前强制红线审查、文档收口与标准化中文推送，支持 `fast`/`nopush`）、`/a8-improve`；配合夜间 20:00 `scan_docs_sync.mjs` / `docs-sync` 常青全量梳理、Sidecar 看板与 `mind-rules.md`；并提供 DSH 双宿主适配层 `dsh/` bundle（技能直通 + 常驻红线段） | [`plugins/a8-agent-mind/`](file:///e:/a8-devtools/plugins/a8-agent-mind/) | `a8-agent-mind` (Antigravity Plugin + DSH Bundle) | `Google Decisions API`, `DeepSeek Harness`, `Herdr GUI`, `Generative UI`, `bindflt` |
 | **统一脚本与门禁** (`scripts/` & 根目录) | WinFsp 静默安装、一键发布打包 (`release.mjs` / `release.bat`)、多模式启动脚本及 `scripts/lints/` 机械防线 | [`scripts/`](file:///e:/a8-devtools/scripts/), [`start.bat`](file:///e:/a8-devtools/start.bat), [`release.bat`](file:///e:/a8-devtools/release.bat) | 启动、打包与机械检查脚本 | Win32 / Node.js ESM / Python 标库 |
 
 ---
 
 ## 三、核心常青文档索引表 (Evergreen Docs Index)
 
-> **双层渐进式防截断与术语表规范**：常青文档与工作记录共用 [项目术语表 (`docs/glossary.md`)](docs/glossary.md)（不在术语表中的非通用概念，要么补入术语表、要么用普通话直接写清）。此处直接挂接根级共享契约（`docs/glossary.md`、`docs/verify.md`）与按域整理的常青文档（`docs/evergreen/`，单文件均严控 `< 20,000 B` 防 Antigravity `24 KB` 截断）；各常青文档内部按需以回链指向关键工作记录（`docs/records/`）。
+> **双层渐进式文档与术语表规范**：常青文档与工作记录共用 [项目术语表 (`docs/glossary.md`)](docs/glossary.md)（不在术语表中的非通用概念，要么补入术语表、要么用普通话直接写清）。根目录 `AGENTS.md` 与 `rules/*.md` 属于常驻 Rule（严控 `<= 20,000 B` 防 Antigravity `24 KB` 截断）；下方 `docs/` 内的根级契约（`docs/glossary.md`、`docs/verify.md`）、常青文档（`docs/evergreen/`）与工作记录（`docs/records/`）均属渐进按需加载，不设 20 KB 体积限制。
 
 | 文档路径 | 类型 | 域/模块 | 关联源码 | 核心用途 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -74,7 +74,10 @@ flowchart LR
 3. **驱动隔离与死锁免疫原则 (Zero Re-entrancy)**：
    - 物理存储层（Upper/Lower）绝对不能位于虚拟挂载点（Mount Point）内部；
    - 虚拟文件系统必须在解析层与遍历层对 `.cowdiff` 和 `.cowlink` 执行根级静默过滤，禁止工作区透视自身增量。
-4. **双层文档、术语表与验证交卷门槛**：
+4. **Mount Manager 挂载点不变量 (canonicalize 可用)**：
+   - COW 工作区的 WinFsp 卷必须以 `\\.\` 形式挂载，并由管理员一次性 `cowfs service-setup` 写入 `HKLM\SOFTWARE\WOW6432Node\WinFsp\MountUseMountmgrFromFSD = 1`；
+   - 未登记 Mount Manager 时 `GetFinalPathNameByHandleW` 在该卷上失败，`canonicalize` / `realpath`（DSH、Rust、Go、Java 文件工具）在挂载点内全部不可用；`cowfs link` 必须前置拦截而不是静默退回 junction 挂载。
+5. **双层文档、术语表与验证交卷门槛**：
    - **双层文档、验证地图与术语表**：普通小改靠单测与行内注释；重大变更写 `docs/records/` 后直接在当前上下文顺手轻更新 `docs/evergreen/`、`docs/verify.md` 与 `AGENTS.md`（勿额外起 `docs-sync` 子代理），全量对齐交由每晚 20:00 定时任务梳理补齐（`docs/` 根目录仅允许 `glossary.md` 与 `verify.md`）；文档写作遵循术语表二选一原则（不在 [`docs/glossary.md`](docs/glossary.md) 中的非通用概念，要么补入术语表并用普通话讲清，要么在正文直接用普通话解释）；
    - **真实验证面路由（禁止假绿交卷）**：严禁仅凭 `cargo check`、Vite 开发模式或 Mock 测试绿灯宣布完成；改动对应模块须对照 [验证地图](docs/verify.md) 跑通 D1~D6 对应真实运行表面并附第一现场实证；
    - **Rust 门禁**：`cargo test --workspace` 与 `cargo check --workspace` 全绿；

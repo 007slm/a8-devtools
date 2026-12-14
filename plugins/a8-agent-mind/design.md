@@ -82,7 +82,7 @@ E:\a8-devtools\plugins\a8-agent-mind/
 ├── hooks.json                      # 极轻本地确定性 Stop Hook 注册（仅机械 Lint，零 LLM）
 ├── hooks/                          # stop_lint.py 及单测 test_stop_lint.py
 ├── config.json                     # Google Decisions API (gemini-decision-1) 配置
-├── design.md                       # 核心设计与演进架构规范（本文件，严控 <= 20 KB）
+├── design.md                       # 核心设计与演进架构规范（本文件，按需阅读）
 ├── readme.md                       # 安装指南与脚本能力路由表（tools as files）
 ├── repos.md & repos/               # 宿主机全局仓库地图索引与跨仓关系（本机数据）
 ├── scripts/                        # 跨技能通用脚本（scan_docs_sync.mjs / run_repo_lints.py / strip_html_text.py）
@@ -99,7 +99,8 @@ E:\a8-devtools\plugins\a8-agent-mind/
 │   ├── a8-brain/                   # [手动] LLM Wiki 知识大脑、定名重构与体检
 │   ├── a8-statechart/              # [手动] 高危状态机零依赖 BFS 穷举检验与 Mermaid 状态图 (scripts/statechart.mjs)
 │   ├── a8-judge/                   # [手动/嵌入commit] 元特征路由 + Decisions API + schemas/scripts
-│   ├── a8-dsh-review/              # [手动] DSH 有界终审闭环与归档 (scripts/review.ps1)
+│   ├── a8-dsh-review/              # [手动] Herdr GUI 可视化深度终审闭环与归档 (scripts/review.mjs，复用 scripts/herdr_runner.mjs)
+│   ├── a8-herdr/                   # [手动] Neon 架构把关 + Herdr GUI OpenCode 外部执行 (scripts/herdr.mjs，复用 scripts/herdr_runner.mjs)
 │   ├── a8-ui-verify/               # [手动] 跨仓自动化 UI 验收协议
 │   ├── a8-trace/                   # [手动] 开发决策过程 7 列 TSV 账本
 │   ├── a8-commit/                  # [手动] 提交前强制门禁、文档收口与标准化推送

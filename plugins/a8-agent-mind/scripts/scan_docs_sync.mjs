@@ -5,7 +5,7 @@
  * 职责：
  *   1. 动态读取 repos.md 中所有非靶场（role !== 'test-bed'）且含 docs/evergreen/ 的仓库；
  *   2. 结合插件数据目录下的水位文件 nightly_docs_sync_state.json 判断自上次梳理以来的增量提交与工作区变动；
- *   3. 静态体检文档断链、被取代旧记录缺失失效横幅、以及受限文档字节逼近/超限（>= 18,500 B / > 20,000 B）；
+ *   3. 静态体检文档断链、被取代旧记录缺失失效横幅、以及常驻 Rule（AGENTS.md / GEMINI.md / rules/*.md）字节逼近/超限（>= 18,500 B / > 20,000 B）；
  *   4. 无新增变动且零体检异常的仓库返回 needs_review=false（直接秒跳过，节省定时任务 Token）；
  *   5. 全程无黑窗调用 git（windowsHide: true），零吞异常，只读扫描（仅 --mark-done 原子更新水位文件）。
  *
@@ -235,6 +235,36 @@ function findRootAgentsFile(repoRoot) {
   return null;
 }
 
+function collectResidentRuleFiles(repoRoot) {
+  const candidates = new Set();
+  const addFile = (fullPath) => {
+    if (fs.existsSync(fullPath) && fs.statSync(fullPath).isFile()) {
+      candidates.add(fullPath);
+    }
+  };
+  const addMarkdownDir = (dirPath) => {
+    if (!fs.existsSync(dirPath)) return;
+    for (const ent of fs.readdirSync(dirPath, { withFileTypes: true })) {
+      if (ent.isFile() && ent.name.toLowerCase().endsWith('.md')) {
+        addFile(path.join(dirPath, ent.name));
+      }
+    }
+  };
+
+  for (const name of ['AGENTS.md', 'agents.md', 'GEMINI.md', 'gemini.md']) {
+    addFile(path.join(repoRoot, name));
+  }
+  addMarkdownDir(path.join(repoRoot, '.agents', 'rules'));
+  const pluginsDir = path.join(repoRoot, 'plugins');
+  if (fs.existsSync(pluginsDir)) {
+    for (const pluginEnt of fs.readdirSync(pluginsDir, { withFileTypes: true })) {
+      if (!pluginEnt.isDirectory()) continue;
+      addMarkdownDir(path.join(pluginsDir, pluginEnt.name, 'rules'));
+    }
+  }
+  return [...candidates].sort();
+}
+
 function scanDocHealth(repoRoot) {
   const evergreenDir = path.join(repoRoot, 'docs', 'evergreen');
   const recordsDir = path.join(repoRoot, 'docs', 'records');
@@ -242,6 +272,16 @@ function scanDocHealth(repoRoot) {
   const brokenLinks = [];
   const unmarkedSuperseded = [];
   const sizeWarnings = [];
+
+  for (const full of collectResidentRuleFiles(repoRoot)) {
+    const rel = path.relative(repoRoot, full).replace(/\\/g, '/');
+    const size = fs.statSync(full).size;
+    if (size > SAFE_BYTES_CAP) {
+      sizeWarnings.push({ rel_path: rel, size_bytes: size, level: 'over_cap' });
+    } else if (size >= WARN_BYTES_CAP) {
+      sizeWarnings.push({ rel_path: rel, size_bytes: size, level: 'approaching_cap' });
+    }
+  }
 
   const auditMarkdownFiles = [];
   const agentsPath = findRootAgentsFile(repoRoot);
@@ -260,12 +300,6 @@ function scanDocHealth(repoRoot) {
 
   for (const full of auditMarkdownFiles) {
     const rel = path.relative(repoRoot, full).replace(/\\/g, '/');
-    const size = fs.statSync(full).size;
-    if (size > SAFE_BYTES_CAP) {
-      sizeWarnings.push({ rel_path: rel, size_bytes: size, level: 'over_cap' });
-    } else if (size >= WARN_BYTES_CAP) {
-      sizeWarnings.push({ rel_path: rel, size_bytes: size, level: 'approaching_cap' });
-    }
 
     const raw = fs.readFileSync(full, 'utf8').replace(/^\uFEFF/, '');
     const lines = raw.split(/\r?\n/);
@@ -399,7 +433,7 @@ function inspectRepo(repo, state, forceFlag) {
     reasons.push(`发现 ${health.unmarked_superseded_records.length} 份被取代旧记录缺失效标废`);
   }
   const overCapCount = health.size_warnings.filter((w) => w.level === 'over_cap').length;
-  if (overCapCount > 0) reasons.push(`发现 ${overCapCount} 份文档超过 20,000 B 红线`);
+  if (overCapCount > 0) reasons.push(`发现 ${overCapCount} 份常驻 Rule 超过 20,000 B 红线`);
 
   const needsReview =
     forceFlag ||

@@ -13,7 +13,7 @@
 | **`modules/cowlink_overlay/`** (`cowlink_overlay.dll`) | **D1 + D2 + D6** | 仅跑 `cargo check`，未检查 HKLM 前导 7 空格注册表项、内嵌角标释放与 `release.mjs` 对 Explorer / `cowfs.exe` 文件锁的热改名避让 |
 | **`modules/devtools/` Rust 宿主** (`main.rs`、`sidecar.rs`、`agent_mind.rs`、`drift_log.rs`、`net_speed.rs`、`taskbar_window.rs`、`hotkey.rs`、`shot.rs`、`diag.rs`、`settings.rs`) | **D1 + D3 + D4** | 仅跑 `cargo test`，未启动实机校验单实例唤醒、零黑窗、`:18765` Origin `403` 拦截、UIA 网速条、`Ctrl+Alt+A` 多屏截图与注册表开机自启 |
 | **`modules/devtools/web/` 与 `modules/devtools/ui/`** | **D1 + D3** | 仅在 `vite` 开发服预览通过，未执行 `npm run build` 核验 `ui/index.html` 与独立轻包 `ui/shot.{html,js,css}` 经典 IIFE 输出及三端零白屏 |
-| **`plugins/a8-agent-mind/`** (`sidecars/panel/{main,drift_log}.mjs`、`mcp/drift_sensor.mjs`、`agents/`、`skills/`、`scripts/`、`decisions/`、`dsh/`) | **D1 + D5** | 改完 Agent/技能/MCP/Sidecar 后未跑 `check_plugin_agents.py`、`scan_docs_sync.mjs`、`judge_router.py`、`test_statechart_engine.mjs`、`drift_sensor.mjs` 与 `:18766` Token/Origin 实测；改 `dsh/` 适配层却未重装 bundle、未在新会话核验技能编目与 `a8-mind-rules` 常驻段 |
+| **`plugins/a8-agent-mind/`** (`sidecars/panel/{main,drift_log}.mjs`、`mcp/drift_sensor.mjs`、`agents/`、`skills/`、`scripts/`、`decisions/`、`dsh/`) | **D1 + D5** | 改完 Agent/技能/MCP/Sidecar 后未跑 `check_plugin_agents.py`、`scan_docs_sync.mjs`、`judge_router.py`、`test_statechart_engine.mjs`、`test_herdr.mjs`、`test_review.mjs`、`drift_sensor.mjs` 与 `:18766` Token/Origin 实测；改 `dsh/` 适配层却未重装 bundle、未在新会话核验技能编目与 `a8-mind-rules` 常驻段 |
 | **`scripts/lints/` 与 `scripts/release.mjs`** | **D1 + D6** | 仅改单一检查脚本未跑全套 4 项门禁，或未通过 `release.mjs` 核验 `dist/` 产物完整性与 `SHA256SUMS.txt` |
 
 ---
@@ -32,11 +32,11 @@
   node scripts/lints/check_work_records.mjs
   py -3 scripts/lints/check_plugin_agents.py
   ```
-- **真通过物理判据**：`cargo check` 与 `cargo test --workspace` 退出码 `0`（覆盖 `cowfs` `unit_test.rs` 7 项、`whiteout`/`config`、`devtools` `main.rs`/`sidecar.rs`/`agent_mind.rs` 全部 Rust 单测，注意默认运行会跳过未装 WinFsp 或需按 D2 单独实测的挂载行为）；4 项仓库门禁全部输出 `[PASS]`，且 `AGENTS.md`、规则、`plugins/*/skills/*/SKILL.md`、`plugins/*/agents/*.md`、`plugins/*/design.md`、`docs/glossary.md`、`docs/verify.md` 物理体积均 `<= 20,000 B`，同时 `plugins/*/rules/*.md` 与 `.agents/rules/*.md` 通过 `RULE_ACTIVATION_CONTRACT` 激活契约校验。
+- **真通过物理判据**：`cargo check` 与 `cargo test --workspace` 退出码 `0`（覆盖 `cowfs` `unit_test.rs` 7 项、`whiteout`/`config`、`devtools` `main.rs`/`sidecar.rs`/`agent_mind.rs` 全部 Rust 单测，注意默认运行会跳过未装 WinFsp 或需按 D2 单独实测的挂载行为）；4 项仓库门禁全部输出 `[PASS]`，且常驻 Rule（根目录 `AGENTS.md` / `GEMINI.md`、`.agents/rules/*.md` 与 `plugins/*/rules/*.md`）物理体积均 `<= 20,000 B`，同时 `plugins/*/rules/*.md` 与 `.agents/rules/*.md` 通过 `RULE_ACTIVATION_CONTRACT` 激活契约校验。
 - **第一现场日志路径**：终端输出、`target/debug/`、`scripts/lints/`。
 
 ### D2：WinFsp 写时复制、`bindflt` 直通与 Explorer 角标实机
-- **前置条件**：Windows 已安装 WinFsp 2025（未装时用管理员运行 `scripts\install_driver.bat` 安装 `scripts\winfsp-2.1.25156.msi` 并启动 `winfsp` 服务）；测试 `cowfs service-setup` 需管理员权限。
+- **前置条件**：Windows 已安装 WinFsp 2025（未装时用管理员运行 `scripts\install_driver.bat` 安装 `scripts\winfsp-2.1.25156.msi` 并启动 `winfsp` 服务）；测试 `cowfs service-setup` 需管理员权限。COW 工作区还要求 WinFsp 开关 `HKLM\SOFTWARE\WOW6432Node\WinFsp\MountUseMountmgrFromFSD = 1`（管理员执行一次 `cowfs service-setup` 写入），否则卷不登记 Mount Manager，挂载点内 `canonicalize` / `realpath` 全部失败。
 - **启动与探活**：执行 `target\release\cowfs.exe doctor`（或 `cargo run -p cowfs -- doctor`），确认 WinFsp 与 BindFlt 内核驱动就绪。
 - **执行命令**：
   ```powershell
@@ -50,7 +50,8 @@
   1. `test_winfsp_mount_probe` 通过：虚拟挂载点改写文件触发 Copy-Up 后，源目录 `lower` 原文件字节完全不变，差异层 `upper` 写入新内容；
   2. COW 工作区创建后，源目录 `<source>\.cowdiff\<folder_slug>_<8hex>\meta.json`（最高事实源）与 `%LOCALAPPDATA%\cowlink\workspaces\<pathHash>\meta.json` 同步落盘，且挂载点内 `ls`/IDE 不可见 `.cowdiff`、`.cowlink` 与 `.cow_deleted.*` Whiteout 删除标记；
   3. `--direct` 直通目录在 Win32 `FindFirstFileW` / 属性核验中呈现纯正目录属性（`0x00000010`、`dwReserved0 == 0`），不存在伪造 `desktop.ini`；
-  4. 注册表 `HKLM\Software\Microsoft\Windows\CurrentVersion\Explorer\ShellIconOverlayIdentifiers\       A8CowFsOverlay`（7 个前导空格，CLSID `{55F87E2C-255B-4C2E-893A-A7E004B50341}`）存在且 `%LOCALAPPDATA%\cowlink\overlay-badge.ico` 或 DLL 同目录图标就位。
+  4. 注册表 `HKLM\Software\Microsoft\Windows\CurrentVersion\Explorer\ShellIconOverlayIdentifiers\       A8CowFsOverlay`（7 个前导空格，CLSID `{55F87E2C-255B-4C2E-893A-A7E004B50341}`）存在且 `%LOCALAPPDATA%\cowlink\overlay-badge.ico` 或 DLL 同目录图标就位；
+  5. `cowfs doctor` 第 4 项显示「Mount Manager 注册 (canonicalize): √ 已启用」；`winfsp_test` 断言挂载点内 `std::fs::canonicalize` 返回内部 WinFsp 挂载目录路径（不再出现 `ERROR_UNRECOGNIZED_VOLUME`），且工作区文件真实读写得手（Copy-Up 生效、源文件字节不变）。
 - **第一现场日志路径**：`%LOCALAPPDATA%\cowlink\workspaces\*\meta.json`、`<源目录>\.cowdiff\*\meta.json`、`scripts\logs\driver_install.log`。
 
 ### D3：三端同源 IIFE 构建、防白屏与 Origin `403` 安全边界实机
@@ -97,6 +98,8 @@
   py -3 scripts/lints/check_plugin_agents.py
   py -3 -m unittest plugins/a8-agent-mind/hooks/test_stop_lint.py
   node --test scripts/tests/test_statechart_engine.mjs
+  node plugins/a8-agent-mind/skills/a8-herdr/scripts/test_herdr.mjs
+  node plugins/a8-agent-mind/skills/a8-dsh-review/scripts/test_review.mjs
   node plugins/a8-agent-mind/scripts/scan_docs_sync.mjs
   py -3 plugins/a8-agent-mind/scripts/run_repo_lints.py .
   py -3 plugins/a8-agent-mind/skills/a8-judge/scripts/judge_router.py .
@@ -104,12 +107,12 @@
   ```
 - **真通过物理判据**：
   1. `check_plugin_agents.py` 校验 `plugins/*/agents/*.md`（`arch-judge.md`、`docs-sync.md`、`dsh-reviewer.md`）全部显式声明 `subagent: true`、`mainAgent: false` 与单行 `tools: [...]`，防止运行时被静默降级为只读 9 工具集；
-  2. `test_stop_lint.py` 全绿，且通过真实 `stdin` JSON 调用 `py -3 hooks/stop_lint.py` 验证：纯问答/只读回合、`continuationActive: true` 与全绿工作区均返回 `{}` 放行；存在 Lint 违规时返回 `{"decision": "continue", "reason": "..."}` 精确报错并写入 `stop_hook` 遥测；`test_statechart_engine.mjs` 全绿，验证 `a8-statechart/scripts/statechart.mjs` 状态机 BFS 穷举（Safety/死锁/陷阱）与 Mermaid 输出；
-  3. `scan_docs_sync.mjs` 输出合法 JSON，精准跳过 `role: test-bed` 靶场及无新增提交/工作区变动的仓库（`needs_review: false`），并正确报告 `broken_links`、`unmarked_superseded_records`、`in_flight_records` 与 `< 20KB` 体积警告；`--mark-done <repo>` 后复扫幂等返回 `needs_review: false`；
+  2. `test_stop_lint.py` 全绿，且通过真实 `stdin` JSON 调用 `py -3 hooks/stop_lint.py` 验证：纯问答/只读回合、`continuationActive: true` 与全绿工作区均返回 `{}` 放行；存在 Lint 违规时返回 `{"decision": "continue", "reason": "..."}` 精确报错并写入 `stop_hook` 遥测；`test_statechart_engine.mjs`、`test_herdr.mjs` 与 `test_review.mjs` 全绿，验证状态机 BFS 穷举、共享 `herdr_runner.mjs` Tab 定位/参数解析及 `review.mjs` 裁决解析；
+  3. `scan_docs_sync.mjs` 输出合法 JSON，精准跳过 `role: test-bed` 靶场及无新增提交/工作区变动的仓库（`needs_review: false`），并正确报告 `broken_links`、`unmarked_superseded_records`、`in_flight_records` 与常驻 Rule 的 `< 20KB` 体积警告；`--mark-done <repo>` 后复扫幂等返回 `needs_review: false`；
   4. `run_repo_lints.py` 输出 `"ok": true` 并写入 `%USERPROFILE%\.gemini\antigravity\plugin_data\a8-agent-mind\harness_metrics.jsonl`；`judge_router.py .` 输出合法路由 JSON 且 `relevant_docs` 仅含 `.md` 文档（自动跳过 `.html` 可视化指南）；
   5. 默认 `/a8-commit` 确认三段式审查（`judge_router.py` → 激活维度必跑 `decisions_client.py` → 告警或高危面必跑 `arch-judge`）强制执行；显式 `/a8-commit fast` 仅跳过第 3 步语义红线审查，Step 1 敏文件拦截与 Step 2 确定性门禁仍强检且汇总表如实注明；
-  6. **DSH 侧（`dsh/` 适配层）**：`plugin_manager` 安装返回 `application: applied`（其余状态不算数），新会话技能编目出现 11 个 `a8-*` 名字，`skill` 加载任一 `a8-*` 返回正文与 `Base directory`，系统提示可见 `governance.md` 的「交互铁律」段；若安装报 `skills directory not found`，说明路径探测表达式失效，须修表达式而不得改回硬编码绝对路径。
-- **第一现场日志路径**：`%USERPROFILE%\.gemini\antigravity\plugin_data\a8-agent-mind\harness_metrics.jsonl`、`%USERPROFILE%\.gemini\antigravity\plugin_data\a8-agent-mind\nightly_docs_sync_state.json`、`plugins/a8-agent-mind/reviews/`、`logs/grok-proposals/`、`%USERPROFILE%\.dsh\profiles\<profile>\.plugin-manager\logs\`（DSH 安装与激活诊断）。
+  6. **DSH 侧（`dsh/` 适配层）**：`plugin_manager` 安装返回 `application: applied`（其余状态不算数），新会话技能编目出现 `skills/` 下全部 12 个 `a8-*` 名字（其中 `a8-herdr` 禁止在 DSH 宿主内自调），`skill` 加载任一 `a8-*` 返回正文与 `Base directory`，系统提示可见 `rules/mind-rules.md` 的「人机协作与交互铁律」与 `rules/TOKENS.md` 段；若安装报 `skills directory not found` 或 `rules/mind-rules.md not found`，说明路径探测失效，须修探测逻辑而不得改回硬编码绝对路径。
+- **第一现场日志路径**：`%USERPROFILE%\.gemini\antigravity\plugin_data\a8-agent-mind\harness_metrics.jsonl`、`%USERPROFILE%\.gemini\antigravity\plugin_data\a8-agent-mind\nightly_docs_sync_state.json`、`%USERPROFILE%\.gemini\antigravity\plugin_data\a8-agent-mind\herdr_runs.jsonl`、`plugins/a8-agent-mind/reviews/`、`logs/grok-proposals/`、`%USERPROFILE%\.dsh\profiles\<profile>\.plugin-manager\logs\`（DSH 安装与激活诊断）。
 
 ### D6：便携发布打包流水线实机验收（`scripts/release.mjs`）
 - **前置条件**：D1 全部通过；退出运行中的 `a8-devtools.exe`（或传 `--restart`）；若 `explorer.exe` 锁定 `cowlink_overlay.dll` 或挂载进程锁定 `cowfs.exe`，脚本会自动热改名为 `<文件名>.old.<ts>` 避让并清理已释放的旧 `.old.*` 残留。

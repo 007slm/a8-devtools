@@ -3,10 +3,10 @@
  * 仓库规则体积与脚本选型防线检查 (WORKSPACE_HYGIENE)
  *
  * 检查项：
- *   1. AGENTS_MD_SIZE_GUARD: 核验根目录 AGENTS.md / GEMINI.md、规则文件、插件技能入口
- *      (plugins/<plugin>/skills/<skill>/SKILL.md)、子代理规范 (plugins/<plugin>/agents/<agent>.md)
- *      与插件设计文档 (plugins/<plugin>/design.md) 字节体积不超过 20,000 B
- *      （预留 4 KB 缓冲，严格防范超出 Antigravity 官方单文件 24,000 B 硬截断线）。
+ *   1. AGENTS_MD_SIZE_GUARD: 仅核验常驻上下文的 Rule 文件——根目录 AGENTS.md / GEMINI.md、
+ *      .agents/rules/*.md 与 plugins/<plugin>/rules/*.md 字节体积不超过 20,000 B
+ *      （预留 4 KB 缓冲，严格防范超出 Antigravity 官方单文件 24,000 B 硬截断线；
+ *       渐进加载的 docs/、SKILL.md、agents/*.md、design.md 不受此限制）。
  *   2. RULE_ACTIVATION_CONTRACT: 核验 plugins/<plugin>/rules/*.md 与 .agents/rules/*.md 的激活契约——
  *      非 AGENTS.md / GEMINI.md 的规则文件必须包含 YAML frontmatter 且显式声明合法 trigger
  *      （always_on / model_decision / glob / manual），防止误删 trigger: always_on 导致全局规则静默不加载。
@@ -104,16 +104,7 @@ function collectRuleFiles() {
     for (const pluginEnt of fs.readdirSync(pluginsDir, { withFileTypes: true })) {
       if (!pluginEnt.isDirectory()) continue;
       const pluginRoot = path.join(pluginsDir, pluginEnt.name);
-      addFile(path.join(pluginRoot, 'design.md'));
       addMarkdownDir(path.join(pluginRoot, 'rules'));
-      addMarkdownDir(path.join(pluginRoot, 'agents'));
-      const skillsDir = path.join(pluginRoot, 'skills');
-      if (fs.existsSync(skillsDir)) {
-        for (const skillEnt of fs.readdirSync(skillsDir, { withFileTypes: true })) {
-          if (!skillEnt.isDirectory()) continue;
-          addFile(path.join(skillsDir, skillEnt.name, 'SKILL.md'));
-        }
-      }
     }
   }
   return [...candidates].sort();

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "A8 Agent Mind for DeepSeek Harness: the eleven a8 skills and the compact red-line prompt section.",
+  "description": "A8 Agent Mind for DeepSeek Harness: shared a8 skills and canonical rules/ prompt section.",
   "exports": {
     ".": "./index.js",
     "./locale/*.json": "./locale/*.json",
@@ -12,7 +12,6 @@
   "files": [
     "index.js",
     "cordis.patch.yml",
-    "governance.md",
     "locale/*.json",
     "docs",
     "icon.svg"

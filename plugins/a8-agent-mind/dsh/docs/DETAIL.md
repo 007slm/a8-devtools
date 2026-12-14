@@ -9,7 +9,7 @@
 | 行 id | 作用 |
 |---|---|
 | `a8-skill-root` | 用 `dsh-skill-filesystem` 把 `<插件根>/skills` 下的 11 个技能挂进宿主层，所有会话、所有仓库共用一份编目 |
-| `a8-mind` | 读本包的 `governance.md`，注册一个固定顺序的系统提示段 `a8-mind-rules` |
+| `a8-mind` | 直接读取插件根目录的 `rules/mind-rules.md` 与 `rules/TOKENS.md`，注册固定顺序的系统提示段 `a8-mind-rules` |
 
 技能正文按需加载，模型在会话开始时只看到名字与描述；`/a8-commit`、`/a8-brain`、`/a8-trace` 这类写法会由 DSH 的技能手势直接注入正文。
 
@@ -31,13 +31,13 @@
 
 ## 常驻红线段
 
-`governance.md` 是 `rules/mind-rules.md` 与 `rules/TOKENS.md` 的压缩版，控制每次请求的固定成本；全文留在 `rules/` 里按需读取。字段可在 profile 的 `cordis.patch.yml` 里按行 id 覆盖：
+`a8-mind` 直接从插件根目录读取与 Antigravity 共用的单一真源 `rules/mind-rules.md` 与 `rules/TOKENS.md`（剥离各自 YAML frontmatter 后拼接注入），不再维护独立副本。字段可在 profile 的 `cordis.patch.yml` 里按行 id 覆盖：
 
 | 字段 | 默认 | 含义 |
 |---|---|---|
-| `sectionFile` | `governance.md` | 相对本包的段文件 |
+| `sectionFiles` | `["rules/mind-rules.md", "rules/TOKENS.md"]` | 相对插件根目录的规则文件列表 |
 | `sectionOrder` | `150` | 系统提示段排序 |
-| `maxSectionBytes` | `6000` | 段的字节上限，超出按行截断并附全文指针 |
+| `maxSectionBytes` | `24000` | 段的字节上限，超出按行截断并附全文指针 |
 
 ## 怎么验证
 

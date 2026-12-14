@@ -6,7 +6,7 @@
 #
 # Two rows only:
 #   a8-skill-root  a host-plane skill provider, merged into every session;
-#   a8-mind        one ordered prompt section built from governance.md.
+#   a8-mind        one ordered prompt section built directly from rules/mind-rules.md + rules/TOKENS.md.
 
 - insert:
     - id: a8-skill-root
@@ -26,6 +26,8 @@
     - id: a8-mind
       name: '@a8/dsh-agent-mind'
       config:
-        sectionFile: governance.md
+        sectionFiles:
+          - rules/mind-rules.md
+          - rules/TOKENS.md
         sectionOrder: 150
-        maxSectionBytes: 6000
+        maxSectionBytes: 24000

@@ -369,7 +369,6 @@ export function RepoDocsBrowser({
                 const selected = activeDoc && docKey(activeDoc) === key;
                 const kindTag = getDocKindTag(doc);
                 const statusAlert = getStatusAlert(doc.status);
-                const isOverCap = !isHtmlDocEntry(doc) && doc.size_bytes >= 20000;
                 return (
                   <button
                     key={key}
@@ -405,11 +404,6 @@ export function RepoDocsBrowser({
                         )}
                       </div>
                       <div className="flex items-center gap-1 text-[10px] font-mono text-muted shrink-0">
-                        {isOverCap && (
-                          <span title={`体积 ${formatKb(doc.size_bytes)}，接近或超出 24KB 截断阈值`}>
-                            <ShieldAlert className="w-3 h-3 text-amber-500" />
-                          </span>
-                        )}
                         <span>{formatKb(doc.size_bytes)}</span>
                       </div>
                     </div>

@@ -1,6 +1,6 @@
 # A8 Agent Mind 插件与双层文档治理架构
 
-> 全局心智治理插件（`/a8-prompt`、`a8-workflow`、`/a8-brain`、`/a8-commit`、轻量确定性 `Stop` Lint Hook、Decisions API + `arch-judge`、每晚 20:00 `scan_docs_sync.mjs` / `docs-sync`、`docs/verify.md` 与仓库门禁）的架构真相；导览见 [AI-研发工作流可视化指南.html](AI-研发工作流可视化指南.html)，术语见 [项目术语表](../glossary.md)，溯源见 [Decisions API 裁判设计](../records/20261110-SPEC-插件与治理-基于GoogleDecisionsAPI的语义红线裁判与规则沉淀设计.md)、[双层文档闭环 ADR](../records/20261120-ADR-插件与治理-双层文档体系与隔离Curator闭环架构.md)、[吸收 pstack 工作流与验证地图 ADR](../records/20261122-ADR-插件与治理-吸收pstack工作流体系与独立验证地图契约设计.md)、[卸载 Stop Hook 并收归 `/a8-commit` 门禁 ADR](../records/20261122-ADR-插件与治理-卸载StopHook并将红线审查与文档核验收归a8-commit提交门禁.md)、[提示词与 Lint 双线解耦及轻量确定性 Stop Hook ADR](../records/20261125-ADR-插件与治理-提示词与Lint双线解耦及轻量确定性StopHook设计.md) 及 [`plugins/a8-agent-mind/design.md`](../../plugins/a8-agent-mind/design.md)。
+> 全局心智治理插件（`/a8-prompt`、`a8-workflow`、`/a8-brain`、`/a8-herdr`、`/a8-commit`、轻量确定性 `Stop` Lint Hook、Decisions API + `arch-judge`、每晚 20:00 `scan_docs_sync.mjs` / `docs-sync`、`docs/verify.md` 与仓库门禁）的架构真相；导览见 [AI-研发工作流可视化指南.html](AI-研发工作流可视化指南.html)，术语见 [项目术语表](../glossary.md)，溯源见 [Decisions API 裁判设计](../records/20261110-SPEC-插件与治理-基于GoogleDecisionsAPI的语义红线裁判与规则沉淀设计.md)、[双层文档闭环 ADR](../records/20261120-ADR-插件与治理-双层文档体系与隔离Curator闭环架构.md)、[吸收 pstack 工作流与验证地图 ADR](../records/20261122-ADR-插件与治理-吸收pstack工作流体系与独立验证地图契约设计.md)、[卸载 Stop Hook 并收归 `/a8-commit` 门禁 ADR](../records/20261122-ADR-插件与治理-卸载StopHook并将红线审查与文档核验收归a8-commit提交门禁.md)、[提示词与 Lint 双线解耦及轻量确定性 Stop Hook ADR](../records/20261125-ADR-插件与治理-提示词与Lint双线解耦及轻量确定性StopHook设计.md)、[`/a8-herdr` 外部执行器 GUI 编排调度 ADR](../records/20261211-ADR-插件与治理-a8-herdr外部执行器GUI编排调度技能设计.md) 及 [`plugins/a8-agent-mind/design.md`](../../plugins/a8-agent-mind/design.md)。
 
 ---
 
@@ -43,8 +43,8 @@
 ## 4. 提交前强制闸门与快慢双轨文档治理（`/a8-commit` + 夜间 20:00 梳理）
 
 - **四类文档与暂缓区（职责纯洁、禁混写）**：
-  - `docs/glossary.md` & `docs/verify.md`（`VERIFY`）—— **`docs/` 根目录唯二合法单文件（均 `<= 20,000 B`）**：`glossary.md` 定义全仓专有概念普通话含义（未入表概念二选一入表或正文直白解释）；`verify.md` 只写验证路由、真实表面执行卡、本地盲区与基准防伪（禁长篇架构说教）；
-  - `docs/evergreen/<domain>.md`（常青文档，高频主读）：只收跨文件边界、状态机/不变量、共享契约、生死阈值与 Fail-Closed/有意权衡，硬红线前置，减法原地覆盖，禁源码复述/流水账/未落地设想；常规 `2~6 KB`、核心域 `6~12 KB`（严控 `< 18,500 B` 防预警、`<= 20,000 B` 防截断）；
+  - `docs/glossary.md` & `docs/verify.md`（`VERIFY`）—— **`docs/` 根目录唯二合法单文件**：`glossary.md` 定义全仓专有概念普通话含义（未入表概念二选一入表或正文直白解释）；`verify.md` 只写验证路由、真实表面执行卡、本地盲区与基准防伪（禁长篇架构说教）；
+  - `docs/evergreen/<domain>.md`（常青文档，高频按需主读）：只收跨文件边界、状态机/不变量、共享契约、生死阈值与 Fail-Closed/有意权衡，硬红线前置，减法原地覆盖，禁源码复述/流水账/未落地设想；与 `docs/records/`、`docs/deferred/`、`glossary.md`、`verify.md` 同属渐进加载文档，不设 20 KB 体积限制（`<= 20,000 B` 防 24 KB 截断红线仅作用于常驻 Rule，详见 [ADR](../records/20261214-ADR-插件与治理-文档20KB限制仅限常驻Rule.md)）；
   - `docs/records/YYYYMMDD-<TYPE>-<MODULE>-<SUBJECT>.md`（工作记录）：仅触及架构权衡/契约变更/深层根因时按 [`templates/work-record.md`](../../plugins/a8-agent-mind/templates/work-record.md) 写入（`<TYPE>` 仅 `SPEC`/`ADR`/`BUG`，首行 `# <TYPE>：<主题>`，前 15 行 4 项元数据头 + 5 枚举状态 + 4 段固定骨架；`ADR` 必写制约+否决备选+重评条件，`## 3` 区分已测与未覆盖边界）；
   - `docs/deferred/*.md`（暂缓区）：隔离存放未落地或暂停设想。
 - **渐进式回链与双向标废**：常青文档在头部或对应条文旁挂带触发条件的 `../records/YYYYMMDD-....md` 相对链接；旧记录被推翻或部分取代时禁删改历史正文，仅更新 `- **状态**：`（`已废弃（被 ... 取代）` / `部分失效（被 ... 更新）`）并在 `取代` 与 `---` 间插入 `> **[已失效 / 已被取代（YYYY-MM-DD）]**` 或 `> **[部分失效（YYYY-MM-DD）]**` 横幅；**状态为 `进行中` 的工作记录严禁自动化改写或加横幅**。
@@ -68,18 +68,18 @@
 
 ---
 
-## 5. 11 大技能、DSH 终审、经验复盘与本仓机械门禁
+## 5. 12 大技能、DSH 终审、Herdr GUI 调度、经验复盘与本仓机械门禁
 
-- **11 大核心技能（2 自动内功 + 9 手动大招）**：自动内功 `a8-workflow`（`SKILL.md` + 5 份精简场景指南 `analyze`/`bug-fix`/`perf`/`feature`/`long-task` + `references/pstack-source-map.md`，改编自 `pstack v0.15.48` MIT；1～2 行小改免开）、`a8-ui-design`；手动大招包括事前 `/a8-prompt`（严禁改码，答专家 4 问重写即停）、`/a8-brain`（个人 LLM Wiki 知识大脑与概念定名重构，纯手动零日常开销）与 `/a8-statechart`（高危并发/协议状态机零依赖 Node.js BFS 穷举检验［Safety/死锁/反向可达陷阱］与 Mermaid 状态图，纯手动零日常开销）、事中 `/a8-judge`（平时不自动触发）、`/a8-dsh-review` 与 `/a8-ui-verify`（脚本落 `scripts/tests/ui-verify/`、产物落 `logs/ui-verify/`）、事后 `/a8-trace`（7 列 TSV 账本落 `logs/trace-*.tsv` + 防公式注入）、`/a8-commit` 与 `/a8-improve`。
-- **DSH 深度终审（`/a8-dsh-review` · `dsh-reviewer` + `review.ps1`）**：默认 `ReasoningEffort = medium`，需求锚定先行（传原始需求与 Non-Goals，依赖 DSH 原生 `@deepseek-ai/dsh-agent-instructions` 加载 `AGENTS.md` 不重复搬运）；仅真实 Bug ($F \times S \ge 10$) 或破损需求可阻断，无缺陷直给 `PASSED`；`Round 1` 启干净新会话、`Round >= 2` 复用会话并冻结战线（硬上限 3 轮、分歧早停交人）；`ProcessStartInfo` 分离 `stdout`/`stderr`，归档至 `reviews/<repoSlug>/`（已 `.gitignore`）。
-- **DSH 双宿主适配层（`plugins/a8-agent-mind/dsh/` bundle）**：Antigravity 清单（`plugin.json`/`hooks.json`/`config.json`/`agents/*.md`）原样保留，DSH 侧只加薄 bundle——`a8-skill-root` 以 `includeDefaultRoots: false` 把插件自身 `skills/` 注册为宿主级技能 provider（正文按需加载，`/a8-commit` 等写法由技能手势注入正文），`a8-mind` 读 `dsh/governance.md` 注册固定顺序的 `a8-mind-rules` 提示段（`maxSectionBytes: 6000`，全文 `rules/mind-rules.md` 按需读）。技能根由 patch 表达式从 profile 的 `node_modules` 反查本包真实路径后向上探测，找不到即显式报错而非静默空编目。**边界**：不挂回合级 Stop Hook（机械 Lint 归 `/a8-commit` 第 2 步）、`agents/*.md` 待迁移为 agent preset、看板与 `<agent-embed>` 卡片未移植。
-- **经验精炼（`/a8-improve`）**：主会话零子代理执行五维纠偏提取（含 6 个月保质期；**仅当本会话已总结出候选项时**抽查最近 3～5 个历史会话佐证，无候选直报零新增）、5 级防线阶梯与规则-强制器配对体检，并按需加载 `references/card-and-eval.md` 生成 `improve_card.html` 提案、6 节确认清单与破坏抓虫正反实证门；规则文件纯文本落盘，严禁写入 HTML 注释、日期变更日志或原话摘录（`SKILL.md` 与 `design.md` 均通过脚本路径路由解耦，严控 `< 20,000 B`）。
+- **12 大核心技能（2 自动内功 + 10 手动大招；硬开关分层）**：自动内功 `a8-workflow`（`SKILL.md` + 5 份精简场景指南 `analyze`/`bug-fix`/`perf`/`feature`/`long-task` + `references/pstack-source-map.md`，改编自 `pstack v0.15.48` MIT；写码/排障默认先读，仅 1～2 行文字配置微调或纯问答免开）、`a8-ui-design`（`disable-slash-command: true`，纯自动审美内功）；手动大招中 `/a8-brain` 保留模型可见（支持自然语言入库与头脑风暴 + `/a8-brain`），其余 9 项（`/a8-prompt`、`/a8-statechart`、`/a8-herdr`、`/a8-judge`、`/a8-dsh-review`、`/a8-ui-verify`、`/a8-trace`、`/a8-commit`、`/a8-improve`）统一开启 `disable-model-invocation: true`（物理隐藏于日常 `<skills>`，仅用户手敲斜杠触发）。其中 `/a8-herdr`（主会话 Neon 零子代理编排把关 + `herdr-app` GUI 标签页内 OpenCode/DeepSeek 重执行与核心代码亲审，详见 [ADR](../records/20261211-ADR-插件与治理-a8-herdr外部执行器GUI编排调度技能设计.md)）、`/a8-ui-verify`（脚本落 `scripts/tests/ui-verify/`、产物落 `logs/ui-verify/`）、`/a8-trace`（7 列 TSV 账本落 `logs/trace-*.tsv` + 防公式注入）。
+- **共享 Herdr GUI 执行基础库与 DSH 深度终审（`scripts/herdr_runner.mjs` → `/a8-herdr` + `/a8-dsh-review`）**：插件将 `herdr-app` GUI 窗口自动拉起/置顶、Tab 主动激活与 `status` 核验（`tab.unsettle`/`space.select`/`tab.select`/`pane.focus` 最多重试 3 次）、`opencode` 派发（`first_message_not_sent` 快速失败防信任弹窗死等）、`.done`/报告文件 `fs.watch` 即时唤醒（`wait` 默认超时 `herdr.mjs` `300s` / `review.mjs` `360s`）及 `${PLUGIN_DATA}/herdr_runs.jsonl` 轨迹记录统一封装在 `plugins/a8-agent-mind/scripts/herdr_runner.mjs`；`/a8-herdr`（`scripts/herdr.mjs`）与 `/a8-dsh-review`（`dsh-reviewer` + `scripts/review.mjs`，退役旧 `review.ps1`）共用同一基础库。终审在 Herdr GUI 具名可见标签页（`review-<repo>`）中只读展开，需求锚定先行，仅真实 Bug ($F \times S \ge 10$) 或破损需求可阻断，`Round >= 2` 自动复用并激活同一标签页注入战线冻结（硬上限 3 轮、分歧早停交人），报告直接落盘并带标准 YAML Frontmatter 归档至 `reviews/<repoSlug>/`（已 `.gitignore`）。
+- **DSH 双宿主适配层（`plugins/a8-agent-mind/dsh/` bundle）**：Antigravity 清单（`plugin.json`/`hooks.json`/`config.json`/`agents/*.md`）原样保留，DSH 侧只加薄 bundle——`a8-skill-root` 以 `includeDefaultRoots: false` 把插件自身 `skills/` 注册为宿主级技能 provider（正文按需加载，`/a8-commit` 等写法由技能手势注入正文；`a8-herdr` 禁止在 DSH 宿主内套娃自调），`a8-mind` 从包真实路径向上定位插件根目录，直接读取与 Antigravity 共用的单一真源 `rules/mind-rules.md` 与 `rules/TOKENS.md` 注册固定顺序的 `a8-mind-rules` 提示段（`maxSectionBytes: 24000`，已退役独立的 `dsh/governance.md` 副本，详见 [ADR](../records/20261214-ADR-插件与治理-DSH统一直读rules真源退役governance副本.md)）。技能根由 patch 表达式从 profile 的 `node_modules` 反查本包真实路径后向上探测，找不到即显式报错而非静默空编目。**边界**：不挂回合级 Stop Hook（机械 Lint 归 `/a8-commit` 第 2 步）、`agents/*.md` 待迁移为 agent preset、看板与 `<agent-embed>` 卡片未移植。
+- **经验精炼（`/a8-improve`）**：主会话零子代理执行五维纠偏提取（含 6 个月保质期；**仅当本会话已总结出候选项时**抽查最近 3～5 个历史会话佐证，无候选直报零新增）、5 级防线阶梯与规则-强制器配对体检，并按需加载 `references/card-and-eval.md` 生成 `improve_card.html` 提案、6 节确认清单与破坏抓虫正反实证门；规则文件纯文本落盘，严禁写入 HTML 注释、日期变更日志或原话摘录（`SKILL.md` 与 `design.md` 通过脚本路径路由解耦以保持精炼）。
 - **Harness 可观测、上下文漂移传感与上下文预算**：`decisions_client.py` 原子写入 `harness_metrics.jsonl`（分池保留 200 条 Hook + 1000 条检查器记录，驱动「可观测」14 日趋势与长期零违规清理提醒）；插件经 `mcp_config.json` 预加载零依赖 MCP 服务器 `a8-agent-mind-drift`（`mcp/drift_sensor.mjs`），仅暴露 `report_inconsistency(category: "conflict" | "stale")`（刻意不设 `duplicate` 防轮次浪费），将日常撞见的文档/规则冲突与过时失配静默追加至 `${PLUGIN_DATA}/context_drift.jsonl`，供看板「心智治理 → 上下文漂移」与夜间 `docs-sync` 消费（详见 [上下文漂移被动传感器 SPEC](../records/20261203-SPEC-工作台与插件看板-上下文漂移被动传感器MCP工具与治理看板.md)）；`TOKENS.md`（`< 1 KB`）固化 5 条上下文节流规则。
 - **本仓 `scripts/lints/` 机械门禁矩阵（4 项核心门禁）**：
   - `check_swallowed_exceptions.mjs`：拦截空 `catch`、仅打日志吞异常与无意义原样 `throw e`；
-  - `check_workspace_hygiene.mjs`：守卫 `AGENTS.md` / `GEMINI.md`、规则、`plugins/*/skills/*/SKILL.md`、`agents/*.md` 与 `design.md` 均 `<= 20,000 B`（防 `24,000 B` 截断），校验 `plugins/*/rules/*.md` 与 `.agents/rules/*.md` 的激活契约（`RULE_ACTIVATION_CONTRACT`，非 `AGENTS.md`/`GEMINI.md` 必含合法 `trigger:` frontmatter），并禁建 `> 12` 行未委托 Node 的 `.ps1`；
+  - `check_workspace_hygiene.mjs`：守卫常驻上下文的 Rule 文件（根目录 `AGENTS.md` / `GEMINI.md`、`.agents/rules/*.md` 与 `plugins/*/rules/*.md`）物理体积 `<= 20,000 B`（防 `24,000 B` 截断；渐进加载的 `docs/`、`SKILL.md`、`agents/*.md` 与 `design.md` 不受限），校验 `plugins/*/rules/*.md` 与 `.agents/rules/*.md` 的激活契约（`RULE_ACTIVATION_CONTRACT`，非 `AGENTS.md`/`GEMINI.md` 必含合法 `trigger:` frontmatter），并禁建 `> 12` 行未委托 Node 的 `.ps1`；
   - `check_plugin_agents.py`：守卫 `plugins/*/agents/*.md` 显式 `subagent: true`、`mainAgent: false` 与单行 `tools: [...]`；
-  - `check_work_records.mjs`（`WORK_RECORD_SCHEMA`）：依据 `templates/work-record.md` 校验 `docs/` 仅含 `evergreen`/`records`/`deferred` 目录与唯二共享根文档 `glossary.md`/`verify.md`（均 `<= 20,000 B`，禁游离文档与 `INDEX.md`）、记录命名、标题、元数据头、失效横幅与 4 段骨架顺序。
+  - `check_work_records.mjs`（`WORK_RECORD_SCHEMA`）：依据 `templates/work-record.md` 校验 `docs/` 仅含 `evergreen`/`records`/`deferred` 目录与唯二共享根文档 `glossary.md`/`verify.md`（禁游离文档与 `INDEX.md`，不限体积）、记录命名、标题、元数据头、失效横幅与 4 段骨架顺序。
 
 ---
 
@@ -87,5 +87,5 @@
 
 - **非目标（当前有意不做）**：不安装 `pstack` 原插件或暴露 58+ 碎片技能，不引入硬编码模型名、云 PR 堆叠或公网 Webhook；不在 `docs/evergreen/*.md` 中混写实机验证命令（统一入 `docs/verify.md`，不拆 `docs/verify/`），也不用一行式过时清单表替代 `docs/records/`；不在 `Stop` Hook 中调用任何 LLM / Decisions API 语义裁判，且严禁 AI 擅自启用 `/a8-commit fast`；不把常规局部 Bug 批量写成独立 `*.decision.json`。
 - **重新评估条件**：
-  1. 当单仓 `docs/verify.md` 或单个常青域逼近 `18,000 B` 难再压缩时，再按子系统横向拆分（保留 `docs/verify.md` 作总路由索引）；
+  1. 当单个常青域或 `docs/verify.md` 明显跨多个独立子系统、按需单次读取噪音过高时，再按子系统横向拆分（保留 `docs/verify.md` 作总路由索引）；
   2. 若未来需要支持非 Git 仓库自动文档守护，再评估轻量人工触发巡检命令。

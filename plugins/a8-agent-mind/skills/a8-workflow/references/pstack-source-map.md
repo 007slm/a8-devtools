@@ -175,4 +175,4 @@ SOFTWARE.
    git -C $tmp diff --stat 9e278fe4d4ecd8bfe98b1b79bf4be662efb338cc..HEAD -- pstack
    git -C $tmp log -p 9e278fe4d4ecd8bfe98b1b79bf4be662efb338cc..HEAD -- pstack
    ```
-3. **同步步骤**：① 盘点新增/变更/删废单元及新 Tag/SHA；② 剥离平台耦合、高耗 Token 流程与英文语法，按平实中文合入；③ 守住 `mind-rules.md <= 20,000 B`、`TOKENS.md < 1,000 B`、`a8-workflow/*.md` 远低于 `20,000 B`；④ 更新本映射表锚点、映射表并清理 `$tmp`；⑤ 运行 `E:\a8-devtools\scripts\lints\` 全部 4 项检查全绿。
+3. **同步步骤**：① 盘点新增/变更/删废单元及新 Tag/SHA；② 剥离平台耦合、高耗 Token 流程与英文语法，按平实中文合入；③ 守住常驻规则 `mind-rules.md <= 20,000 B`、`TOKENS.md < 1,000 B`；④ 更新本映射表锚点、映射表并清理 `$tmp`；⑤ 运行 `E:\a8-devtools\scripts\lints\` 全部 4 项检查全绿。

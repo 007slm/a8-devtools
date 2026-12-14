@@ -1,6 +1,7 @@
 ---
 name: a8-commit
-description: "面向用户主动触发的标准化 Git 提交与强制前置质量闸门技能。触发指令包括 /a8-commit、提交代码、提交 GitHub、帮我 commit；日常编码绝不自动提交。默认提交前强制执行「敏感/无关文件硬拦截 → 仓内编译与 Lint 门禁 → 三段式红线审查（judge_router → Decisions API → 按需 arch-judge 语义终审）→ 重大变更文档收口 → 按主题原子拆分 → 中文 Conventional Commits 两档模板（严禁 AI 署名）→ commit 并自动 push」；附带 fast / --fast 仅跳过第 3 步语义红线审查（仍强制跑敏文件拦截与仓内门禁，严禁 AI 擅自启用），附带 nopush / onlycommit / 只提交不推送时仅本地 commit，两者可组合。"
+description: "标准化 Git 提交与前置质量闸门（含红线审查、文档收口与 push，支持 fast/nopush）。触发：/a8-commit、提交代码、提交 GitHub、帮我 commit；日常严禁自动提交。"
+disable-model-invocation: true
 ---
 
 # 标准化 Git 提交与强制前置审查闸门 (`a8-commit`)
@@ -144,7 +145,7 @@ fix(scan): 排除旧记录反向填写未来日期导致的取代误报
 - **严格区分「常青更新」与「工作记录留档」**：更新了 `docs/evergreen/` **绝不等于**免写 `docs/records/`。
 - 逐项核对本次拟提交的真实 Diff 是否命中以下任一留档触发条件：① 架构、生命周期或并发模型变更；② 跨模块边界、外部契约或持久化 Schema 变更；③ 状态机、核心不变量或验证入口调整；④ 深层 Bug 根因或显著性能优化；⑤ 单次涉及 **≥ 5 个生产源码文件**的非机械改名改动：
   - **全部不命中（常规小改、纯文案或单点小修）**：免建工作记录，直接进入 Step 5（Step 6 简报注明免建理由）；
-  - **命中任一项且本次拟提交文件集合中未新增 `docs/records/YYYYMMDD-*.md`**：**必须**先在当前上下文按 `templates/work-record.md` 补写精炼工作记录（4 项头 + 4 段要点），并顺手轻更对应 `docs/evergreen/`、`docs/verify.md`、`AGENTS.md`（单文件 `< 20,000 B`，**严禁**为此额外启动 `docs-sync` 子代理），复跑文档格式校验后随代码一并提交。
+  - **命中任一项且本次拟提交文件集合中未新增 `docs/records/YYYYMMDD-*.md`**：**必须**先在当前上下文按 `templates/work-record.md` 补写精炼工作记录（4 项头 + 4 段要点），并顺手轻更对应 `docs/evergreen/`、`docs/verify.md`、`AGENTS.md`（常驻 Rule `AGENTS.md <= 20,000 B`，`docs/` 不限体积，**严禁**为此额外启动 `docs-sync` 子代理），复跑文档格式校验后随代码一并提交。
 
 ### Step 5：按职责原子拆分 + 标准化 Commit / Push
 - 当本次改动包含多个独立职责主题（如「治理与文档」vs「核心业务/性能」，或 TDD「回归测试」vs「修复实现」）时，按显式文件路径 `git add -- <files>` 拆为独立原子 Commit；
