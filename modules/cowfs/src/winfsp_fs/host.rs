@@ -1,4 +1,5 @@
 use super::context::CowFsContext;
+use super::mountmgr;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use winfsp::host::{FileSystemHost, MountPoint, VolumeParams};
@@ -31,11 +32,10 @@ impl CowFsHost {
 
         let mut host = FileSystemHost::<CowFsContext, winfsp::host::FineGuard>::new(volume_params, context)?;
 
-        let target_str: &'static OsStr = Box::leak(mount_target.as_os_str().to_os_string().into_boxed_os_str());
+        let target_str: &'static OsStr = Box::leak(mountmgr::mount_point(mount_target)?.into_boxed_os_str());
         host.mount(MountPoint::MountPoint(target_str))?;
         host.start()?;
 
         Ok(host)
     }
 }
-

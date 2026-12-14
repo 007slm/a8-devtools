@@ -29,7 +29,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if let Ok(exe_path) = std::env::current_exe() {
                 bindflt::ensure_overlay_registered(&exe_path);
             }
+            winfsp_fs::mountmgr::enable_fsd_mountmgr()?;
             println!("√ CowFsBindService 已启动并就绪。");
+            println!("√ 已启用 WinFsp 内核侧 Mount Manager 注册（COW 工作区内 canonicalize/realpath 可用）。");
         }
 
         Commands::ServiceRun => {
@@ -72,6 +74,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let exe_path = std::env::current_exe()?;
             bindflt::ensure_service_installed_and_running(&exe_path)?;
             bindflt::ensure_overlay_registered(&exe_path);
+
+            // 2. COW 工作区依赖 WinFsp 把卷登记进 Mount Manager（见 winfsp_fs::mountmgr）。
+            //    首次运行由上面的 service-setup 一次性写入开关，缺失时这里显式失败。
+            if !direct {
+                winfsp_fs::mountmgr::ensure_ready()?;
+            }
 
             // 先清理可能残留的旧绑定或重解析点
             let _ = bindflt::client_unbind(&target_clean);

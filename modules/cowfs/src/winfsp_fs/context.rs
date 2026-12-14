@@ -180,6 +180,10 @@ impl FileSystemContext for CowFsContext {
 
         let is_dir = physical_path.is_dir();
         Self::fill_file_info(&physical_path, is_dir, file_info.as_mut());
+        // 卷是大小写不敏感 + 保留大小写的：上报打开时使用的名字作为 NormalizedName，
+        // 否则 WinFsp 会把该名字按大写版本返回给 FileNameInformation，应用侧
+        // GetFinalPathNameByHandleW 拿到的路径就丢了原始大小写。
+        file_info.set_normalized_name(file_name.as_slice(), None);
 
         let file = if is_dir {
             None
@@ -237,6 +241,7 @@ impl FileSystemContext for CowFsContext {
         };
 
         Self::fill_file_info(&upper_path, is_dir, file_info.as_mut());
+        file_info.set_normalized_name(file_name.as_slice(), None);
 
         Ok(Arc::new(CowFileHandle {
             rel_path,

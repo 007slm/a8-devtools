@@ -1,10 +1,11 @@
-use cowfs::winfsp_fs::context::CowFsContext;
-use std::ffi::OsStr;
+use cowfs::winfsp_fs::CowFsHost;
 use std::fs;
-use winfsp::host::{FileSystemHost, VolumeParams};
 
 #[test]
 fn test_winfsp_mount_probe() {
+    cowfs::winfsp_fs::mountmgr::ensure_ready()
+        .expect("WinFsp Mount Manager 注册未启用，COW 卷无法被 canonicalize；先以管理员运行 cowfs service-setup");
+
     let temp = std::env::temp_dir().join(format!("winfsp_probe_{}", std::process::id()));
     let lower = temp.join("lower");
     let upper = temp.join("upper");
@@ -16,19 +17,7 @@ fn test_winfsp_mount_probe() {
 
     fs::write(lower.join("test.txt"), b"hello from lower").unwrap();
 
-    let mut volume_params = VolumeParams::new();
-    volume_params
-        .filesystem_name(OsStr::new("NTFS"))
-        .case_preserved_names(true)
-        .case_sensitive_search(false)
-        .unicode_on_disk(true)
-        .sector_size(4096)
-        .sectors_per_allocation_unit(1);
-
-    let context = CowFsContext::new(lower.clone(), upper.clone());
-    let mut host = FileSystemHost::<CowFsContext, winfsp::host::FineGuard>::new(volume_params, context).unwrap();
-    host.mount(&mount_dir).unwrap();
-    host.start().unwrap();
+    let mut host = CowFsHost::mount(lower.clone(), upper.clone(), &mount_dir).unwrap();
 
     println!("FileSystemHost mounted and dispatcher started at {:?}", mount_dir);
 
@@ -52,6 +41,25 @@ fn test_winfsp_mount_probe() {
     let upper_read = fs::read_to_string(upper.join("test.txt")).unwrap();
     println!("Upper file content: {:?}", upper_read);
     assert_eq!(upper_read, "modified in workspace");
+
+    // Verify the mount point is registered with the Mount Manager: Win32
+    // GetFinalPathNameByHandleW (behind std::fs::canonicalize) must resolve inside
+    // the mount, otherwise DSH/Rust/Go/Java file tools fail with
+    // ERROR_UNRECOGNIZED_VOLUME on the COW workspace.
+    let canonical = fs::canonicalize(mount_dir.join("test.txt")).unwrap();
+    let canonical_plain = cowfs::bindflt::strip_unc_prefix(&canonical);
+    println!("Canonical path inside mount: {:?}", canonical_plain);
+    assert!(
+        canonical_plain.starts_with(&mount_dir),
+        "canonical path must stay inside the mount point: {:?}",
+        canonical_plain
+    );
+    assert_eq!(canonical_plain.file_name().unwrap(), "test.txt");
+
+    let canonical_dir = fs::canonicalize(&mount_dir).unwrap();
+    let canonical_dir_plain = cowfs::bindflt::strip_unc_prefix(&canonical_dir);
+    println!("Canonical mount point: {:?}", canonical_dir_plain);
+    assert!(canonical_dir_plain.starts_with(&mount_dir));
 
     host.unmount();
     host.stop();

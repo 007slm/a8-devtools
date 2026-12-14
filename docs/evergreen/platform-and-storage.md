@@ -6,6 +6,7 @@
 > - [多模块 Cargo Workspace 演进决策](../records/20261022-ADR-架构演进-a8-devtools多模块工作台与cowfs集成.md)
 > - [自完整差异存储与虚拟化架构规范](../records/20261022-SPEC-存储引擎-自完整差异存储与虚拟化架构.md)
 > - [纯直通透明映射与 Shell Overlay 角标架构](../records/20261113-ADR-存储与桌面集成-纯直通透明映射与ShellOverlay角标架构.md)
+> - [WinFsp 挂载点未登记 Mount Manager 导致 canonicalize 失效](../records/20261208-BUG-存储与桌面集成-WinFsp挂载点未登记MountManager导致canonicalize失效.md)
 
 ---
 
@@ -45,6 +46,14 @@
   2. **根级静默遮蔽**：在路径解析层（`LayerState::resolve`）与目录合并遍历层（`DirectoryMerger::read_directory`）对 `.cowdiff` 与 `.cowlink` 执行根级静默过滤，工作区内的 IDE、Git 与构建工具永远不可见自身增量。
   3. **删除标记语义（Whiteout）**：在工作区删除原始文件时，不在只读源目录物理删除，而在 Upper 对应父目录生成 `.cow_deleted.<filename>` 删除标记；遍历目录时优先提取删除标记并隐藏 Lower 同名项。
   4. **原子写时复制（Copy-Up）**：写操作触发 Copy-Up 时采用细粒度锁与原子落盘（`modules/cowfs/src/cow/copy_up.rs`），不阻塞无关文件并发读取。
+
+### 2.3 WinFsp 挂载点必须登记 Mount Manager（canonicalize 不变量）
+
+- **现象**：COW 工作区里文件读写全正常，但 `std::fs::canonicalize` / `fs.realpathSync.native`（以及依赖它们的 DSH 文件工具、Go `EvalSymlinks`、Java `toRealPath`）报 `UNKNOWN`；底层 `GetFinalPathNameByHandleW` 返回 `ERROR_UNRECOGNIZED_VOLUME(1005)`（排障过程见 [WinFsp 挂载点未登记 Mount Manager 导致 canonicalize 失效](../records/20261208-BUG-存储与桌面集成-WinFsp挂载点未登记MountManager导致canonicalize失效.md)）。
+- **根因**：WinFsp 目录挂载点有两种形式。普通路径 `C:\...` 只创建一个指向卷设备的目录联接（junction，`FspMountSet_Directory`），卷从未进 Mount Manager，查询卷 DOS 名字必然失败；只有 `\\.\C:\...` 形式才会走 `FspMountSet_MountmgrDirectory`：先把卷改造成 Mount Manager 可识别的挂载设备（`mountdev`），再登记目录挂载点。`bindflt` 那一层对此完全透明，问题出在它背后的 WinFsp 卷上。
+- **落地方式**（`modules/cowfs/src/winfsp_fs/mountmgr.rs`、`host.rs`、`main.rs`、`doctor.rs`）：用户态登记 Mount Manager 挂载点需要管理员权限，因此 `cowfs service-setup`（一次性提权）写入 `HKLM\SOFTWARE\WOW6432Node\WinFsp\MountUseMountmgrFromFSD = 1`，让内核 FSD 代办登记；`CowFsHost::mount` 通过 `mountmgr::mount_point` 强制校验盘符绝对路径并统一传 `\\.\C:\...` 形式挂载点；`cowfs link`（非 `--direct`）在挂载前调用 `mountmgr::ensure_ready` 前置检查该开关（缺失时报错并提示运行 `cowfs service-setup`，绝不静默退回 junction 挂载），`cowfs doctor` 第 4 项展示状态并计入总就绪判断。
+- **大小写不变量**：`CowFsContext::open` / `create`（`modules/cowfs/src/winfsp_fs/context.rs`）必须调用 `set_normalized_name` 上报打开时使用的名字，否则 WinFsp 会把卷内名字按大写版本返回给 `FileNameInformation`，`canonicalize` 拿到的路径会丢掉原始大小写。
+- **判定标准与切换要求**：`canonicalize("E:\\<ws>\\某文件")` 返回内部 WinFsp 挂载目录（`%LOCALAPPDATA%\cowlink\mounts\<hash>\...`）内的绝对路径；`E:\<ws>` 本身仍然是 `bindflt` 直通的普通目录、零 `ReparsePoint`。旧版本已挂载的 COW 工作区需执行一次 `cowfs unlink` 后再 `cowfs link` 才会切换为 `\\.\` 挂载形式。
 
 ---
 
