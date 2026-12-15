@@ -57,6 +57,8 @@
 
 profile 的 `agent-preset-registry.selectedDefault` 设置为 `a8-swarm`，新会话默认进入蜂群模式；Standard 保留作回退。运行时可调字段是 `presetId`、`stallMs`、`maxWorkerMs`、`tickMs`。
 
+复杂任务的目标模式：预设包含 `tool-goal`，Host base 挂载 `goal` 与 `goal-round-driver`。Lead 在初步建板后，若判断任务需要 ≥2 个 worker/独立工作流或跨多个自动轮次/阶段，应在启动 worker 前调用 `create_goal`（先 `get_goal`，一个会话只保留一个当前 goal）；简单问答、小单文件修改和一轮可完成的任务不创建 goal。每个自动 Goal Round 由 Lead 用 `get_goal` 和 `team_task_list` 对照 objective、验收标准与真实证据，达标才 `complete`，同一阻塞达到工具连续轮数阈值才 `blocked`。这是 persona 的语义判断，不是 runtime 硬门禁；goal 只负责完成目标与自动续行，不替代 Team 任务板。
+
 ## 怎么验证
 
 1. 安装后在 **新会话** 里看技能编目是否出现这 11 个名字（已存在会话锁定启动时的插件版本）。
