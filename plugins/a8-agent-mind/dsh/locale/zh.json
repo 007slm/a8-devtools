@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "A8 Agent Mind 治理",
-    "description": "把 a8-agent-mind 的十一个技能与全局红线接入 DeepSeek Harness：技能随会话自动编目，红线以常驻提示段注入，提交门禁由 /a8-commit 执行。",
+    "description": "把 a8-agent-mind 的十一个技能与全局红线接入 DeepSeek Harness，并增加仅 DSH 使用的蜂群模式 Agent 预设与看门狗运行时。",
     "detail": "docs/DETAIL.md"
   }
 }

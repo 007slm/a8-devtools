@@ -51,9 +51,12 @@ a8-agent-mind/
 │   ├── a8-dsh-review/          # 【能力4：极速有界收敛 DSH 终审循环与归档】(/a8-dsh-review)
 │   ├── a8-trace/               # 【能力5：开发决策过程 TSV 账本（备选/回退/证据/风险）】(/a8-trace)
 │   └── a8-commit/              # 【能力6：提交前强制审查与标准化 Git 推送（无 AI 署名）】(/a8-commit)
-└── rules/
-    ├── mind-rules.md           # 【全局核心】通用架构红线（含显式状态机）、标准工程目录、AI 自主终审与地图治理总则
-    └── TOKENS.md               # 上下文节流 5 条核心原则
+├── rules/
+│   ├── mind-rules.md           # 【全局核心】通用架构红线（含显式状态机）、标准工程目录、AI 自主终审与地图治理总则
+│   └── TOKENS.md               # 上下文节流 5 条核心原则
+└── dsh/                        # DSH 双宿主适配层（技能根、常驻规则、仅 DSH 蜂群模式）
+    ├── cordis.patch.yml        # a8-swarm Agent preset + a8-swarm-runtime 看门狗行
+    └── swarm-runtime.js        # 自动开启 Team 模式 + 常驻看门狗
 ```
 
 ---
@@ -87,6 +90,7 @@ a8-agent-mind/
 **DeepSeek Harness 侧**：`dsh/` 是一个 DSH bundle，装一次即可让 DSH 用上这 11 个技能与常驻红线段（Antigravity 清单不受影响，两边共用同一份技能真源）：
 - **安装**：DSH 的 **Plugins** 页 **Add plugin** 选本目录下的 `dsh/`，或用插件管理器 `install_bundle` 指向 `plugins/a8-agent-mind/dsh`；
 - **生效**：安装返回 `application: applied` 后**新开会话**（已有会话锁定启动时的插件版本），技能目录会出现 11 个 `a8-*`，`/a8-commit`、`/a8-brain` 等写法直接注入技能正文；
+- **DSH 蜂群模式**：选择“蜂群模式”Agent preset（插件会把它设为新会话默认）后，主 Agent 按软件团队 Lead 工作：不默认领取实现任务，先用 DSH 原生 Team 任务板建任务和 `blocked_by` 依赖，再用 `subagent` 启动 worker，用 `send_message` / 任务板交接；`a8-swarm-runtime` 在 `agent/created` 不按 source 过滤地为该 preset 根会话开启 Team 模式，切离 preset 时关闭，并用常驻看门狗中断停滞或超时 worker（中断失败有界重试并记录失败）。不再提供 `swarm_run` 工具，Standard 会话不受影响。
 - **边界**：默认不挂回合级 Stop Hook（机械 Lint 归 `/a8-commit` 第 2 步），`agents/*.md` 子代理与 Sidecar 看板尚未移植；细节见 [`dsh/docs/DETAIL.md`](dsh/docs/DETAIL.md)。
 
 ### 2. 在任意仓库中触发

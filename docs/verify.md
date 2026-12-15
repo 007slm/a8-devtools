@@ -104,6 +104,8 @@
   py -3 plugins/a8-agent-mind/scripts/run_repo_lints.py .
   py -3 plugins/a8-agent-mind/skills/a8-judge/scripts/judge_router.py .
   node --check plugins/a8-agent-mind/dsh/index.js
+  node --check plugins/a8-agent-mind/dsh/swarm-runtime.js
+  node --test plugins/a8-agent-mind/dsh/swarm-runtime.test.mjs
   ```
 - **真通过物理判据**：
   1. `check_plugin_agents.py` 校验 `plugins/*/agents/*.md`（`arch-judge.md`、`docs-sync.md`、`dsh-reviewer.md`）全部显式声明 `subagent: true`、`mainAgent: false` 与单行 `tools: [...]`，防止运行时被静默降级为只读 9 工具集；
@@ -112,6 +114,7 @@
   4. `run_repo_lints.py` 输出 `"ok": true` 并写入 `%USERPROFILE%\.gemini\antigravity\plugin_data\a8-agent-mind\harness_metrics.jsonl`；`judge_router.py .` 输出合法路由 JSON 且 `relevant_docs` 仅含 `.md` 文档（自动跳过 `.html` 可视化指南）；
   5. 默认 `/a8-commit` 确认三段式审查（`judge_router.py` → 激活维度必跑 `decisions_client.py` → 告警或高危面必跑 `arch-judge`）强制执行；显式 `/a8-commit fast` 仅跳过第 3 步语义红线审查，Step 1 敏文件拦截与 Step 2 确定性门禁仍强检且汇总表如实注明；
   6. **DSH 侧（`dsh/` 适配层）**：`plugin_manager` 安装返回 `application: applied`（其余状态不算数），新会话技能编目出现 `skills/` 下全部 12 个 `a8-*` 名字（其中 `a8-herdr` 禁止在 DSH 宿主内自调），`skill` 加载任一 `a8-*` 返回正文与 `Base directory`，系统提示可见 `rules/mind-rules.md` 的「人机协作与交互铁律」与 `rules/TOKENS.md` 段；若安装报 `skills directory not found` 或 `rules/mind-rules.md not found`，说明路径探测失效，须修探测逻辑而不得改回硬编码绝对路径。
+   7. **DSH 蜂群模式（`a8-swarm` preset）**：安装后 `list_plugins` 的 `preset-a8-swarm` 与 `a8-swarm-runtime` 行均为 active，`Tool.listTools` 不再出现 `swarm_run`，Standard 会话不再注入 `A8 Swarm` 段。用默认 preset 或手动选择“蜂群模式”新开会话后：系统提示出现以“你是 A8 蜂群模式的团队负责人（Lead）”开头的 persona；**首轮**（不是第二轮）请求工具集就必须包含 `team_task_*` 且 Team 模式已开启；`subagent`/`subagent_fork` 的 `maxDepth` 为 1；`interrupt_agent` 可见；首轮遇到代码调查/设计方案/实现任务时，Lead 应先建共享任务并启动 worker，不得直接领取实现任务。`swarm-runtime.test.mjs` 12 项全绿，覆盖配置校验、仅对 `a8-swarm` 根会话启用 Team、空白会话切换开启/关闭与异步竞态、启动失败传播、header 回退、看门狗捕获 subagent 并在停滞/超时时调用中断、中断失败重试与失败终态；不覆盖真实首轮工具装配，也没有单独的 seeded/fork 用例（runtime 不按 source 过滤，覆盖的是 agent/created 全部来源）。**旧会话保留启动时的 preset revision，不能拿旧会话复测新提示词；必须新开 `a8-swarm` 会话。** 首轮实测前不得宣称 persona、Team 工具与常驻看门狗已完成端到端验收；真实 10 分钟无心跳中断和 worker 间任务交接仍由 Team 模式自身承担，当前只验证了运行时接线。首轮缺 `team_task_*` 或 Lead 又在主线做实现的回归证据见 [BUG 复盘](../records/20261215-BUG-插件与治理-蜂群模式首轮未启用Team工具且Lead留在主线.md)。
 - **第一现场日志路径**：`%USERPROFILE%\.gemini\antigravity\plugin_data\a8-agent-mind\harness_metrics.jsonl`、`%USERPROFILE%\.gemini\antigravity\plugin_data\a8-agent-mind\nightly_docs_sync_state.json`、`%USERPROFILE%\.gemini\antigravity\plugin_data\a8-agent-mind\herdr_runs.jsonl`、`plugins/a8-agent-mind/reviews/`、`logs/grok-proposals/`、`%USERPROFILE%\.dsh\profiles\<profile>\.plugin-manager\logs\`（DSH 安装与激活诊断）。
 
 ### D6：便携发布打包流水线实机验收（`scripts/release.mjs`）

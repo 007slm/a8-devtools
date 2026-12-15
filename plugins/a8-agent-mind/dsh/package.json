@@ -1,16 +1,18 @@
 {
   "name": "@a8/dsh-agent-mind",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "A8 Agent Mind for DeepSeek Harness: shared a8 skills and canonical rules/ prompt section.",
+  "description": "A8 Agent Mind for DeepSeek Harness: shared a8 skills, canonical rules/ prompt section, and the DSH-only swarm preset plus watchdog runtime.",
   "exports": {
     ".": "./index.js",
+    "./swarm-runtime": "./swarm-runtime.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
   "files": [
     "index.js",
+    "swarm-runtime.js",
     "cordis.patch.yml",
     "locale/*.json",
     "docs",

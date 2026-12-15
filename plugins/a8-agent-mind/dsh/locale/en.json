@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "A8 Agent Mind governance",
-    "description": "Brings the a8-agent-mind skills and canonical rules into DeepSeek Harness: shared skills join every session catalog, the canonical rules/ section rides in the system prompt, and /a8-commit keeps the commit gate.",
+    "description": "Brings the a8-agent-mind skills and canonical rules into DeepSeek Harness, plus a DSH-only swarm Agent preset and watchdog runtime.",
     "detail": "docs/DETAIL.md"
   }
 }

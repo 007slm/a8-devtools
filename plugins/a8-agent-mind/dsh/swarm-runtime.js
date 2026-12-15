@@ -1,0 +1,252 @@
+export const name = 'a8-swarm-runtime'
+export const inject = ['agents', 'agentPresets', 'agentTeams', 'subagents']
+
+const DEFAULTS = Object.freeze({
+  presetId: 'a8-swarm',
+  stallMs: 600_000,
+  maxWorkerMs: 1_800_000,
+  tickMs: 15_000,
+})
+
+const MAX_INTERRUPT_ATTEMPTS = 3
+
+function positiveInteger(value, field) {
+  if (!Number.isSafeInteger(value) || value < 1) {
+    throw new Error(`a8-swarm-runtime: ${field} must be a positive safe integer`)
+  }
+  return value
+}
+
+export function normalizeRuntimeConfig(config = {}) {
+  if (config === null || typeof config !== 'object' || Array.isArray(config)) {
+    throw new Error('a8-swarm-runtime: config must be an object')
+  }
+  const value = { ...DEFAULTS, ...config }
+  if (typeof value.presetId !== 'string' || value.presetId.length === 0) {
+    throw new Error('a8-swarm-runtime: presetId must be a non-empty string')
+  }
+  positiveInteger(value.stallMs, 'stallMs')
+  positiveInteger(value.maxWorkerMs, 'maxWorkerMs')
+  positiveInteger(value.tickMs, 'tickMs')
+  return value
+}
+
+function errorMessage(error) {
+  return error instanceof Error ? error.message : String(error)
+}
+
+export class SwarmWatchdog {
+  constructor({ ctx, config, now = Date.now, logger = undefined }) {
+    this.ctx = ctx
+    this.config = config
+    this.now = now
+    this.logger = logger
+    this.active = new Map()
+    this.timer = undefined
+  }
+
+  register(childId, root) {
+    const now = this.now()
+    this.active.set(childId, {
+      childId,
+      root,
+      startedAt: now,
+      lastActivity: now,
+      interruptState: 'active',
+      interruptAttempts: 0,
+      nextInterruptAt: 0,
+      interruptReason: undefined,
+      interruptError: undefined,
+    })
+  }
+
+  touch(childId) {
+    if (typeof childId !== 'string') return
+    const entry = this.active.get(childId)
+    if (entry !== undefined) entry.lastActivity = this.now()
+  }
+
+  settle(childId) {
+    const entry = this.active.get(childId)
+    if (entry !== undefined) this.active.delete(childId)
+    return entry
+  }
+
+  start() {
+    this.timer = setInterval(() => this.check(), this.config.tickMs)
+    this.timer.unref?.()
+  }
+
+  stop() {
+    if (this.timer !== undefined) {
+      clearInterval(this.timer)
+      this.timer = undefined
+    }
+  }
+
+  check(now = this.now()) {
+    for (const entry of this.active.values()) {
+      if (entry.interruptState !== 'active') continue
+      if (now < entry.nextInterruptAt) continue
+      const stalled = now - entry.lastActivity >= this.config.stallMs
+      const overlong = now - entry.startedAt >= this.config.maxWorkerMs
+      if (!stalled && !overlong) continue
+      const reason = stalled ? 'stalled' : 'timeout'
+      try {
+        this.ctx.subagents.interrupt(entry.childId, { kind: 'ancestor', agent: entry.root })
+      } catch (error) {
+        entry.interruptError = errorMessage(error)
+        entry.interruptAttempts += 1
+        if (entry.interruptAttempts >= MAX_INTERRUPT_ATTEMPTS) {
+          entry.interruptState = 'failed'
+          entry.interruptReason = 'interrupt_failed'
+          if (typeof this.logger?.error === 'function') {
+            this.logger.error(`[a8-swarm] watchdog failed to interrupt ${entry.childId} after ${entry.interruptAttempts} attempts: ${entry.interruptError}`)
+          } else {
+            this.logger?.warn?.(`[a8-swarm] watchdog failed to interrupt ${entry.childId} after ${entry.interruptAttempts} attempts: ${entry.interruptError}`)
+          }
+        } else {
+          entry.nextInterruptAt = now + this.config.tickMs * 2 ** (entry.interruptAttempts - 1)
+          this.logger?.warn?.(`[a8-swarm] watchdog could not interrupt ${entry.childId} (attempt ${entry.interruptAttempts}): ${entry.interruptError}`)
+        }
+        continue
+      }
+      entry.interruptState = 'interrupted'
+      entry.interruptReason = reason
+      entry.interruptError = undefined
+      this.logger?.warn?.(`[a8-swarm] watchdog interrupted ${entry.childId} (${entry.interruptReason})`)
+    }
+  }
+}
+
+export function apply(ctx, config = {}) {
+  const cfg = normalizeRuntimeConfig(config)
+  const watchdog = new SwarmWatchdog({ ctx, config: cfg, logger: ctx.logger })
+  const swarmRoots = new Map()
+  const teamDesired = new Map()
+  const teamQueues = new Map()
+
+  const isSwarmPreset = (agent) => {
+    try {
+      const preset = ctx.agentPresets.presetForSession(agent.session)
+      return (preset ?? agent.session.header.agentPreset) === cfg.presetId
+    } catch {
+      return agent.session.header.agentPreset === cfg.presetId
+    }
+  }
+
+  const addRoot = (agent) => {
+    if (!swarmRoots.has(agent.id)) swarmRoots.set(agent.id, agent)
+  }
+
+  const dropRoot = (agent) => {
+    swarmRoots.delete(agent.id)
+    for (const [childId, entry] of watchdog.active) {
+      if (entry.root === agent) watchdog.active.delete(childId)
+    }
+  }
+
+  const reportTeamError = (agent, error) => {
+    const message = `[a8-swarm] could not update Team mode for ${agent.id}: ${errorMessage(error)}`
+    if (typeof ctx.logger?.error === 'function') ctx.logger.error(message, error)
+    else ctx.logger?.warn?.(message)
+  }
+
+  const requestTeam = (agent, desired, signal) => {
+    teamDesired.set(agent.id, desired)
+    const active = teamQueues.get(agent.id)
+    if (active !== undefined) return active
+    const task = (async () => {
+      for (;;) {
+        const want = teamDesired.get(agent.id)
+        if (want === undefined) return
+        if (ctx.agentTeams.isEnabled(agent) === want) return
+        await ctx.agentTeams.setEnabled(agent, want, signal)
+      }
+    })()
+    teamQueues.set(agent.id, task)
+    const clear = () => {
+      if (teamQueues.get(agent.id) === task) teamQueues.delete(agent.id)
+    }
+    void task.then(clear, clear)
+    return task
+  }
+
+  ctx.on('agent/created', async ({ agent, signal }) => {
+    if (agent.session.header.origin === 'subagent') return
+    if (!isSwarmPreset(agent)) return
+    addRoot(agent)
+    try {
+      await requestTeam(agent, true, signal)
+    } catch (error) {
+      reportTeamError(agent, error)
+      throw error
+    }
+  })
+
+  ctx.on('session/event', (session, event) => {
+    watchdog.touch(session.id)
+    if (event.type !== 'agent-preset/selected') return
+    const agent = ctx.agents.get(session.id)
+    if (agent === undefined || agent.session.header.origin === 'subagent') return
+    if (event.data.agentPreset === cfg.presetId) {
+      addRoot(agent)
+      void requestTeam(agent, true).catch(error => reportTeamError(agent, error))
+    } else if (swarmRoots.has(agent.id)) {
+      dropRoot(agent)
+      void requestTeam(agent, false).catch(error => reportTeamError(agent, error))
+    }
+  }, { global: true })
+
+  ctx.on('agent/assistant-stream', ({ agent }) => watchdog.touch(agent.id), { global: true })
+  ctx.on('agent/status', ({ agent }) => watchdog.touch(agent.id), { global: true })
+  ctx.on('agent/inbox/claimed', ({ agent }) => watchdog.touch(agent.id), { global: true })
+
+  ctx.on('subagent/start', ({ id }) => {
+    const child = ctx.agents.get(id)
+    if (child === undefined) return
+    let root
+    try {
+      root = ctx.subagents.rootOf(child)
+    } catch {
+      return
+    }
+    if (!swarmRoots.has(root.id)) {
+      if (!isSwarmPreset(root)) return
+      addRoot(root)
+    }
+    watchdog.register(id, root)
+  }, { global: true })
+
+  ctx.on('subagent/end', ({ id }) => {
+    watchdog.settle(id)
+  }, { global: true })
+
+  ctx.on('agent/disposed', ({ agent }) => {
+    teamDesired.delete(agent.id)
+    watchdog.settle(agent.id)
+    if (swarmRoots.get(agent.id) === agent) dropRoot(agent)
+  })
+
+  for (const agent of ctx.agents.list()) {
+    if (agent.session.header.origin === 'subagent') continue
+    if (!isSwarmPreset(agent)) continue
+    addRoot(agent)
+    void requestTeam(agent, true).catch(error => reportTeamError(agent, error))
+  }
+  for (const agent of ctx.agents.list()) {
+    if (agent.session.header.origin !== 'subagent') continue
+    let root
+    try {
+      root = ctx.subagents.rootOf(agent)
+    } catch {
+      continue
+    }
+    if (swarmRoots.has(root.id)) watchdog.register(agent.id, root)
+  }
+
+  ctx.effect(() => {
+    watchdog.start()
+    return () => watchdog.stop()
+  })
+}

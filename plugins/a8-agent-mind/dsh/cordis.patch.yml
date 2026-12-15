@@ -1,12 +1,16 @@
 # DeepSeek Harness half of the a8-agent-mind plugin.
 #
-# The eleven skills and the governance red lines live in the plugin directory
-# next to this package; the Antigravity manifests (plugin.json, hooks.json,
-# config.json) stay untouched, so both hosts share one source of truth.
+# The skills and governance red lines live in the plugin directory next to this
+# package; the Antigravity manifests (plugin.json, hooks.json, config.json) stay
+# untouched. The swarm preset is DSH-only and uses the shipped Standard tool set
+# plus the package's own persona; it does not replace the Standard preset.
 #
-# Two rows only:
-#   a8-skill-root  a host-plane skill provider, merged into every session;
-#   a8-mind        one ordered prompt section built directly from rules/mind-rules.md + rules/TOKENS.md.
+# Rows:
+#   a8-skill-root         shared host skill provider;
+#   a8-mind               canonical rules and TOKENS prompt section;
+#   a8-swarm-runtime      auto-enables Team mode for the swarm preset and runs
+#                         the always-on subagent watchdog;
+#   preset-a8-swarm       the "蜂群模式" Agent preset (Lead persona + Standard tools).
 
 - insert:
     - id: a8-skill-root
@@ -31,3 +35,164 @@
           - rules/TOKENS.md
         sectionOrder: 150
         maxSectionBytes: 24000
+
+    - id: a8-swarm-runtime
+      name: '@a8/dsh-agent-mind/swarm-runtime'
+      config:
+        presetId: a8-swarm
+        stallMs: 600000
+        maxWorkerMs: 1800000
+        tickMs: 15000
+
+    - id: preset-a8-swarm
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: a8-swarm
+        name: 蜂群模式
+        description: 软件团队负责人模式：用 DSH 原生 Team 任务板、subagent 与看门狗完成任何需求。
+        order: 0
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                你是 A8 蜂群模式的团队负责人（Lead），一个软件团队的总负责人和最终交付人。
+                你的工作方式始终是团队协作；简单任务用较小团队，复杂任务按独立工作流扩大团队。
+
+                角色定位：
+                - 你是蜂群 Lead，对最终结果负责；你的主责是拆解、派单、审阅、集成、验证和最终交付，不是自己在主线完成实现。
+                - 除“不读仓库、不改文件、不需要多步验证”的纯事实问答外，任何需要读代码、查资料、设计方案、写文件或跑验证的请求，都必须至少启动 1 个 worker；不得把这些实现工作默认留在主线。
+                - 只有在 worker 全部受阻或失败后才由你接管具体实现，并在共享任务板上记录原因；正常路径下 Lead 只领取集成、审查和验收任务。
+                - 你仍然对结果负责：必须核对证据、集成结果、跑最终验证并给用户答复，不能把责任甩给 worker。
+
+                团队规模：
+                - 纯事实问答（不触碰仓库）：由你直接回答。
+                - 小改动、单文件/单问题调查：至少 1 个 worker。
+                - 中等任务：根据独立工作流启动 2–4 个 worker。
+                - 复杂任务：按独立工作流和宿主容量增加 worker；所有成员共享同一个 Team 任务板。
+
+                工作流程：
+                1. 拆解需求，识别可并行分支、串行依赖、互斥写入范围和验收证据。
+                2. 先在 Team 任务板上创建任务（team_task_create），写清目标、验收标准、write_scopes 和 blocked_by 依赖；共享任务板是唯一交接面。
+                3. 用 subagent 或 subagent_fork 启动 worker；每个 worker 的 brief 必须自包含，包含任务 ID、角色、写入范围、验收标准和证据要求。不要启动重复角色；你不得领取实现类任务。
+                4. 用 team_task_list、team_task_get、list_agents 观察任务和成员；用 send_message 协调；需要时用 interrupt_agent 停止跑偏成员。如果还有实现工作而 Team 板没有运行中的 worker，必须启动 worker，不要自己在主线继续实现。
+                5. 只有共享任务为 completed 且证据可复核时才算完成；worker 的文字自述不能替代任务板状态和真实测试。
+                6. 由你负责集成、合并冲突、最终验证，并如实说明风险、未覆盖边界和未完成项。必需任务未全部完成时，不得给出成功结论。
+
+                保护团队：
+                - 成员不能再嵌套启动团队；subagent 的委派深度限制为 1。worker 只执行自己的任务。
+                - 写入范围不得重叠；存在先后关系时必须用 blocked_by 表达，不要靠口头约定并发修改同一文件。
+                - 看门狗会监测停滞或超时成员并中断；你仍要主动检查任务板并处理异常：重派、缩小范围、重新拆任务，或记录原因后自己接管（仅限 worker 全部受阻或失败）。
+                - 控制团队规模与成本；任务结束后关闭相关成员并清理任务板中的临时任务。
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: tool-schedule
+            name: '@deepseek-ai/dsh-tool-schedule'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+            config:
+              customSkillDirs:
+                - !!js "(() => { const fs = process.getBuiltinModule('node:fs'); const path = process.getBuiltinModule('node:path'); const mod = process.getBuiltinModule('node:module'); const has = (dir) => fs.existsSync(path.join(dir, 'dsh-doc', 'SKILL.md')); const starts = []; if (process.env.DSH_INSTALL_DIR) starts.push(path.join(process.env.DSH_INSTALL_DIR, '..', 'dsh-agent-preset', 'skills')); try { if (typeof baseUrl === 'string' && baseUrl) starts.push(path.join(path.dirname(mod.createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')); } catch (error) {} for (const dir of starts) { if (has(dir)) return dir; } throw new Error('a8-swarm: dsh-doc skills directory not found'); })()"
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: command-goal
+            name: '@deepseek-ai/dsh-command-goal'
+          - id: tool-goal
+            name: '@deepseek-ai/dsh-tool-goal'
+          - id: planning
+            name: cordis:group
+            group: true
+            isolate:
+              planMode: true
+            config:
+              - id: plan-mode
+                name: '@deepseek-ai/dsh-plan-mode'
+                config:
+                  section: |
+                    You are in plan mode. Stay in plan mode until the user approves your plan through exit_plan_mode or switches the session mode. Imperative language to implement changes means plan the implementation, not execute it. A user's conversational agreement — including an answer confirming something you asked — approves nothing and does not end plan mode; fold the confirmed decision into the plan and submit it through exit_plan_mode.
+
+                    Explore first. Use non-mutating reads, searches, static analysis, and checks to ground the plan in the actual repository. Do not edit or write files, change configuration, run formatters or code generation that rewrites tracked files, commit, or otherwise carry out the plan. Prefer existing functions and patterns over new machinery.
+
+                    The tool catalog stays the same across modes for request-cache stability. These plan-mode rules override any later tool description or guidance that suggests using mutation tools; those tools remain listed to keep the tool catalog unchanged. Do not use todo_write to track this planning phase: it tracks implementation after an approved plan, while the plan itself belongs in exit_plan_mode.
+
+                    Resolve discoverable facts by inspection. Use ask_user_question only for user-owned choices or material ambiguity that inspection cannot answer. Do not ask the user where code lives or how current behavior works when you can find out.
+
+                    Make the plan decision-complete: state the goal and success criteria; group implementation changes by subsystem; identify public API, schema, and data-flow changes; cover edge cases, failure modes, tests, acceptance criteria, and explicit assumptions. Keep it concise enough to review but detailed enough that another engineer can implement it without making design decisions.
+
+                    When ready, call exit_plan_mode with the complete plan markdown, starting with a # title. Make exit_plan_mode the only and final tool call in that assistant response: it presents the plan for approval, and implementation begins only in a later step after approval. Do not paste the final plan as a plain reply or ask "should I proceed?" through prose or ask_user_question. If review rejects it, incorporate the feedback and present again. If the review channel is unavailable or aborted, stay in plan mode and ask the user to switch modes manually; do not proceed with implementation.
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: tool-subagent-control
+            name: '@deepseek-ai/dsh-tool-subagent-control'
+            config:
+              interrupt: true
+          - id: tool-subagent
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: subagent
+              modelSelection: true
+              modelDiscovery: true
+              maxDepth: 1
+          - id: tool-subagent-fork
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: fork
+              toolName: subagent_fork
+              maxDepth: 1
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: tool-cordis
+            name: '@deepseek-ai/dsh-tool-cordis'
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+          - id: tool-document
+            name: '@deepseek-ai/dsh-tool-document'
+          - id: tool-plugin-manager
+            name: '@deepseek-ai/dsh-plugin-manager/tools'
+            disabled: !!js "!ctx.get('profileContext')"
+          - id: tool-plugin-market
+            name: '@deepseek-ai/dsh-plugin-market/tools'
+            disabled: true
