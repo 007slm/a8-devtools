@@ -1,11 +1,16 @@
+import { randomUUID } from 'node:crypto'
+
 export const name = 'a8-swarm-runtime'
-export const inject = ['agents', 'agentPresets', 'agentTeams', 'subagents']
+export const inject = ['agents', 'agentPresets', 'agentTeams', 'goals', 'subagents']
 
 const DEFAULTS = Object.freeze({
   presetId: 'a8-swarm',
   stallMs: 600_000,
   maxWorkerMs: 1_800_000,
   tickMs: 15_000,
+  minActiveWorkers: 4,
+  underuseMs: 120_000,
+  nudgeCooldownMs: 600_000,
 })
 
 const MAX_INTERRUPT_ATTEMPTS = 3
@@ -28,6 +33,9 @@ export function normalizeRuntimeConfig(config = {}) {
   positiveInteger(value.stallMs, 'stallMs')
   positiveInteger(value.maxWorkerMs, 'maxWorkerMs')
   positiveInteger(value.tickMs, 'tickMs')
+  positiveInteger(value.minActiveWorkers, 'minActiveWorkers')
+  positiveInteger(value.underuseMs, 'underuseMs')
+  positiveInteger(value.nudgeCooldownMs, 'nudgeCooldownMs')
   return value
 }
 
@@ -119,10 +127,105 @@ export class SwarmWatchdog {
   }
 }
 
+export class SwarmScheduler {
+  constructor({ ctx, config, roots, now = Date.now, logger = undefined }) {
+    this.ctx = ctx
+    this.config = config
+    this.roots = roots
+    this.now = now
+    this.logger = logger
+    this.lowSince = new Map()
+    this.nextNudgeAt = new Map()
+    this.timer = undefined
+  }
+
+  forget(rootId) {
+    this.lowSince.delete(rootId)
+    this.nextNudgeAt.delete(rootId)
+  }
+
+  start() {
+    this.timer = setInterval(() => this.check(), this.config.tickMs)
+    this.timer.unref?.()
+  }
+
+  stop() {
+    if (this.timer !== undefined) {
+      clearInterval(this.timer)
+      this.timer = undefined
+    }
+  }
+
+  report(root, error) {
+    const message = `[a8-swarm] scheduler check failed for ${root.id}: ${errorMessage(error)}`
+    if (typeof this.logger?.error === 'function') this.logger.error(message, error)
+    else this.logger?.warn?.(message)
+  }
+
+  check(now = this.now()) {
+    for (const root of this.roots.values()) {
+      if (this.ctx.agents.get(root.id) !== root) continue
+      try {
+        this.checkRoot(root, now)
+      } catch (error) {
+        this.report(root, error)
+      }
+    }
+  }
+
+  checkRoot(root, now) {
+    if (root.status !== 'running') {
+      this.lowSince.delete(root.id)
+      return
+    }
+    const goal = this.ctx.goals.get(root)
+    if (goal === undefined || goal.phase !== 'active' || goal.activation !== 'armed') {
+      this.lowSince.delete(root.id)
+      return
+    }
+    const capacity = this.ctx.subagents.capacityOf(root)
+    const target = Math.min(this.config.minActiveWorkers, capacity.limit)
+    if (capacity.running >= target) {
+      this.lowSince.delete(root.id)
+      return
+    }
+    const since = this.lowSince.get(root.id)
+    if (since === undefined) {
+      this.lowSince.set(root.id, now)
+      return
+    }
+    if (now - since < this.config.underuseMs) return
+    if (now < (this.nextNudgeAt.get(root.id) ?? 0)) return
+
+    const tasks = this.ctx.agentTeams.listTasks(root)
+    const pendingReady = tasks.filter(task => task.status === 'pending' && task.ready).length
+    const inProgress = tasks.filter(task => task.status === 'in_progress').length
+    const completed = tasks.filter(task => task.status === 'completed').length
+    const objective = goal.objective.length > 80 ? `${goal.objective.slice(0, 80)}…` : goal.objective
+    const seconds = Math.max(1, Math.round((now - since) / 1000))
+    const text = [
+      '【A8 蜂群调度巡检】',
+      `目标「${objective}」处于 active；当前运行中 worker ${capacity.running}/${capacity.limit}，已持续低于并行目标 ${target} 约 ${seconds} 秒。`,
+      `任务板：in_progress ${inProgress}，ready pending ${pendingReady}，completed ${completed}。`,
+      '请立即用 team_task_list 复核：若还有独立且写作用域不冲突的工作流，马上创建或分派任务，并用 send_message 激活已有 inactive 专家补位；worker 完成后立即补下一批，不要只做汇总、转述或在主线包办。若确实只剩串行依赖或独占共享环境必须等待，在下一步说明理由后忽略本提醒。',
+    ].join('')
+    this.nextNudgeAt.set(root.id, now + this.config.nudgeCooldownMs)
+    this.lowSince.set(root.id, now)
+    root.inject({
+      id: randomUUID(),
+      role: 'user',
+      content: [{ type: 'text', text }],
+      source: { kind: 'a8-swarm-scheduler' },
+    })
+    this.logger?.warn?.(`[a8-swarm] scheduler reminder sent to ${root.id}: running ${capacity.running}/${capacity.limit}, target ${target}`)
+  }
+}
+
 export function apply(ctx, config = {}) {
   const cfg = normalizeRuntimeConfig(config)
   const watchdog = new SwarmWatchdog({ ctx, config: cfg, logger: ctx.logger })
   const swarmRoots = new Map()
+  const scheduler = new SwarmScheduler({ ctx, config: cfg, roots: swarmRoots, logger: ctx.logger })
   const teamDesired = new Map()
   const teamQueues = new Map()
 
@@ -141,6 +244,7 @@ export function apply(ctx, config = {}) {
 
   const dropRoot = (agent) => {
     swarmRoots.delete(agent.id)
+    scheduler.forget(agent.id)
     for (const [childId, entry] of watchdog.active) {
       if (entry.root === agent) watchdog.active.delete(childId)
     }
@@ -224,6 +328,7 @@ export function apply(ctx, config = {}) {
 
   ctx.on('agent/disposed', ({ agent }) => {
     teamDesired.delete(agent.id)
+    scheduler.forget(agent.id)
     watchdog.settle(agent.id)
     if (swarmRoots.get(agent.id) === agent) dropRoot(agent)
   })
@@ -247,6 +352,10 @@ export function apply(ctx, config = {}) {
 
   ctx.effect(() => {
     watchdog.start()
-    return () => watchdog.stop()
+    scheduler.start()
+    return () => {
+      watchdog.stop()
+      scheduler.stop()
+    }
   })
 }

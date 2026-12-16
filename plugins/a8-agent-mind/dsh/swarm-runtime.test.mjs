@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { SwarmWatchdog, apply, normalizeRuntimeConfig } from './swarm-runtime.js'
+import { SwarmScheduler, SwarmWatchdog, apply, normalizeRuntimeConfig } from './swarm-runtime.js'
 
 const flush = () => new Promise(resolve => setImmediate(resolve))
 
@@ -41,6 +41,8 @@ function createHarness({ stallMs = 100_000, tickMs = 60_000 } = {}) {
   const interrupts = []
   const effects = []
   const errors = []
+  const goals = new Map()
+  const capacities = new Map()
   let teamHook
   const ctx = {
     logger: {
@@ -65,8 +67,12 @@ function createHarness({ stallMs = 100_000, tickMs = 60_000 } = {}) {
         else enabled.delete(agent.id)
       },
     },
+    goals: {
+      get: agent => goals.get(agent.id),
+    },
     subagents: {
       rootOf: agent => agent.root ?? agent,
+      capacityOf: agent => capacities.get(agent.id) ?? { running: 0, limit: 18 },
       interrupt(childId, authority) {
         interrupts.push({ childId, authority })
       },
@@ -93,6 +99,8 @@ function createHarness({ stallMs = 100_000, tickMs = 60_000 } = {}) {
     interrupts,
     effects,
     errors,
+    goals,
+    capacities,
     setTeamHook(hook) {
       teamHook = hook
     },
@@ -106,8 +114,12 @@ test('normalizes the runtime config', () => {
   const config = normalizeRuntimeConfig({})
   assert.equal(config.presetId, 'a8-swarm')
   assert.equal(config.stallMs, 600_000)
+  assert.equal(config.minActiveWorkers, 4)
+  assert.equal(config.underuseMs, 120_000)
+  assert.equal(config.nudgeCooldownMs, 600_000)
   assert.throws(() => normalizeRuntimeConfig({ tickMs: 0 }), /tickMs/u)
   assert.throws(() => normalizeRuntimeConfig({ presetId: '' }), /presetId/u)
+  assert.throws(() => normalizeRuntimeConfig({ minActiveWorkers: 0 }), /minActiveWorkers/u)
 })
 
 test('enables Team mode only for root sessions using the swarm preset', async () => {
@@ -352,4 +364,108 @@ test('watchdog retries failed interrupts with backoff and stops in failed state'
   watchdog.check(now)
   assert.equal(interrupts, 3)
   assert.match(errors.join('\n'), /failed to interrupt child-1 after 3 attempts/u)
+})
+
+function createSchedulerHarness({ running = 0, limit = 18, goal = undefined, tasks = [] } = {}) {
+  let now = 1_000
+  const injected = []
+  const root = {
+    id: 'root',
+    status: 'running',
+    inject(message) {
+      injected.push(message)
+    },
+  }
+  const state = { running, goal, tasks }
+  const ctx = {
+    agents: { get: id => (id === root.id ? root : undefined) },
+    goals: { get: () => state.goal },
+    subagents: { capacityOf: () => ({ running: state.running, limit }) },
+    agentTeams: { listTasks: () => state.tasks },
+    logger: { warn() {}, error() {} },
+  }
+  const config = {
+    minActiveWorkers: 4,
+    underuseMs: 1_000,
+    nudgeCooldownMs: 5_000,
+    tickMs: 1_000,
+  }
+  const scheduler = new SwarmScheduler({
+    ctx,
+    config,
+    roots: new Map([[root.id, root]]),
+    now: () => now,
+    logger: ctx.logger,
+  })
+  return {
+    scheduler,
+    root,
+    state,
+    injected,
+    get now() {
+      return now
+    },
+    set now(value) {
+      now = value
+    },
+  }
+}
+
+test('scheduler nudges after sustained underuse and respects cooldown', () => {
+  const harness = createSchedulerHarness({
+    running: 3,
+    goal: { phase: 'active', activation: 'armed', objective: '复杂场景驱动加速能力提升' },
+    tasks: [
+      { status: 'in_progress', ready: false },
+      { status: 'pending', ready: true },
+      { status: 'completed', ready: false },
+    ],
+  })
+  harness.scheduler.check(harness.now)
+  harness.now += 999
+  harness.scheduler.check(harness.now)
+  assert.equal(harness.injected.length, 0)
+
+  harness.now += 1
+  harness.scheduler.check(harness.now)
+  assert.equal(harness.injected.length, 1)
+  const message = harness.injected[0]
+  assert.equal(message.role, 'user')
+  assert.equal(message.source.kind, 'a8-swarm-scheduler')
+  assert.match(message.content[0].text, /运行中 worker 3\/18/u)
+  assert.match(message.content[0].text, /ready pending 1/u)
+  assert.match(message.content[0].text, /in_progress 1/u)
+  assert.match(message.content[0].text, /completed 1/u)
+
+  harness.now += 1_000
+  harness.scheduler.check(harness.now)
+  assert.equal(harness.injected.length, 1)
+  harness.now += 4_000
+  harness.scheduler.check(harness.now)
+  assert.equal(harness.injected.length, 2)
+})
+
+test('scheduler stays silent when goal is not active-armed, root is idle, or utilization recovers', () => {
+  const harness = createSchedulerHarness({
+    running: 0,
+    goal: { phase: 'complete', activation: 'disarmed', objective: '已完成目标' },
+  })
+  harness.scheduler.check(harness.now)
+  harness.now += 2_000
+  harness.scheduler.check(harness.now)
+  assert.equal(harness.injected.length, 0)
+
+  harness.state.goal = { phase: 'active', activation: 'armed', objective: '活跃目标' }
+  harness.root.status = 'idle'
+  harness.scheduler.check(harness.now)
+  harness.now += 2_000
+  harness.scheduler.check(harness.now)
+  assert.equal(harness.injected.length, 0)
+
+  harness.root.status = 'running'
+  harness.state.running = 4
+  harness.scheduler.check(harness.now)
+  harness.now += 2_000
+  harness.scheduler.check(harness.now)
+  assert.equal(harness.injected.length, 0)
 })
