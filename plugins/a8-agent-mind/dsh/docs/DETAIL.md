@@ -46,7 +46,7 @@
 
 `a8-swarm` 只在 DSH 生效，Antigravity 的 `plugin.json`、`hooks.json`、`config.json` 和共享 `skills/` 均未改动。
 
-“蜂群模式”是独立 Agent preset，不是 `swarm_run` 工具：主 Agent 在该 preset 里以软件团队 Lead 身份工作，使用 DSH 原生 `team_task_*`、`subagent`、`send_message` 协作。Lead persona 写明角色定位、团队规模、任务板工作流和团队保护要求；Lead 不默认领取实现类任务，除不触碰仓库的纯事实问答外必须先启动 worker，只有 worker 全部受阻或失败时才可接管。
+“蜂群模式”是独立 Agent preset，不是 `swarm_run` 工具：主 Agent 在该 preset 里以软件团队 Lead 身份工作，使用 DSH 原生 `team_task_*`、`subagent`、`send_message` 协作。Lead persona 写明角色定位、团队规模、任务板工作流和团队保护要求；Lead 不默认领取实现类任务，除不触碰仓库的纯事实问答外必须先启动 worker，只有 worker 全部受阻或失败时才可接管。任何改代码、行为、配置语义或准备提交的改动至少 2 个 worker：实现者 + 独立验证者（不能同一人）；实现任务与独立验证任务成对创建（验证可先准备测试计划/隔离环境，再用 `blocked_by` 等实现产物），涉及契约/权限再加文档同步/只读风险审查。验证者只写测试、报告或隔离环境，不写实现源码；Lead 复核独立验证证据、最终验收并提交，不得独自包办首轮单测、复跑和文档核对。
 
 团队保护配置：
 
@@ -60,7 +60,7 @@ profile 的 `agent-preset-registry.selectedDefault` 设置为 `a8-swarm`，新�
 
 复杂任务的目标模式：预设包含 `tool-goal`，Host base 挂载 `goal` 与 `goal-round-driver`。Lead 在初步建板后，若判断任务需要 ≥2 个 worker/独立工作流或跨多个自动轮次/阶段，应在启动 worker 前调用 `create_goal`（先 `get_goal`，一个会话只保留一个当前 goal）；简单问答、小单文件修改和一轮可完成的任务不创建 goal。每个自动 Goal Round 由 Lead 用 `get_goal` 和 `team_task_list` 对照 objective、验收标准与真实证据，达标才 `complete`，同一阻塞达到工具连续轮数阈值才 `blocked`。这是 persona 的语义判断，不是 runtime 硬门禁；goal 只负责完成目标与自动续行，不替代 Team 任务板。
 
-持续并行与调度巡检：Lead persona 要求 worker 完成/失败/空闲后立即补位、复用 inactive 专家、只把真实写冲突或依赖串行、确认 P1 立即建修复和独立验证任务；不以覆盖率或 active worker 数代替用户目标。`a8-swarm-runtime` 的 `SwarmScheduler` 对 `active` 且 `armed` 的 goal、`running` 的蜂群根会话，每 `tickMs` 观察一次 `subagents.capacityOf(root).running`；若低于 `minActiveWorkers`（默认 4，且不超过 `limit`）持续 `underuseMs`（默认 120000 毫秒），在 Lead 下一步注入一条 `source.kind='a8-swarm-scheduler'` 的非人类提醒，内容包括当前运行数/容量和任务板计数；同一根在 `nudgeCooldownMs`（默认 600000 毫秒）内只提醒一次。巡检不自动创建任务、不启动/停止 worker，也不改变 Team 模式；如果 Lead 判断只剩真实串行依赖或独占写资源，可说明理由后忽略。该提醒用于暴露欠饱和，不是并行度的硬保证。
+持续并行与调度巡检：Lead persona 要求 worker 完成/失败/空闲后立即补位、复用 inactive 专家、只把真实写冲突或依赖串行、确认 P1 立即建修复和独立验证任务；不以覆盖率或 active worker 数代替用户目标。任何改代码、行为、配置语义或准备提交的改动至少 2 个 worker：实现者 + 独立验证者；实现任务与独立验证任务成对创建，验证者只写测试/报告/隔离环境；Lead 复核独立验证证据、最终验收并提交，不独自包办首轮单测、复跑和文档核对；看门狗/纯监督成员不计入 4–6 个交付并行度。`a8-swarm-runtime` 的 `SwarmScheduler` 对 `active` 且 `armed` 的 goal、`running` 的蜂群根会话，每 `tickMs` 观察一次 `subagents.capacityOf(root).running`；若低于 `minActiveWorkers`（默认 4，且不超过 `limit`）持续 `underuseMs`（默认 120000 毫秒），在 Lead 下一步注入一条 `source.kind='a8-swarm-scheduler'` 的非人类提醒，内容包括当前运行数/容量、任务板计数和本轮欠饱和提醒序号；同一根在 `nudgeCooldownMs`（默认 600000 毫秒）内只提醒一次。连续多次提醒会升级措辞：不得只用“剩下的是串行工作”跳过，必须给出具体任务 ID、`blocked_by`/独占写资源或剩余独立工作证据；欠饱和恢复（running 达标）或目标不再 active/armed 时清零序号。巡检不自动创建任务、不启动/停止 worker，也不改变 Team 模式；如果 Lead 给出真实串行证据，可暂不补位。该提醒用于暴露欠饱和和打破“串行”偷懒，不是并行度的硬保证。
 
 ## 怎么验证
 

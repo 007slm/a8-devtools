@@ -436,6 +436,9 @@ test('scheduler nudges after sustained underuse and respects cooldown', () => {
   assert.match(message.content[0].text, /ready pending 1/u)
   assert.match(message.content[0].text, /in_progress 1/u)
   assert.match(message.content[0].text, /completed 1/u)
+  assert.match(message.content[0].text, /看门狗或纯监督成员不算交付并行度/u)
+  assert.match(message.content[0].text, /第 1 次提醒/u)
+  assert.doesNotMatch(message.content[0].text, /连续多次欠饱和提醒/u)
 
   harness.now += 1_000
   harness.scheduler.check(harness.now)
@@ -443,6 +446,8 @@ test('scheduler nudges after sustained underuse and respects cooldown', () => {
   harness.now += 4_000
   harness.scheduler.check(harness.now)
   assert.equal(harness.injected.length, 2)
+  assert.match(harness.injected[1].content[0].text, /第 2 次提醒/u)
+  assert.match(harness.injected[1].content[0].text, /不要再只用/u)
 })
 
 test('scheduler stays silent when goal is not active-armed, root is idle, or utilization recovers', () => {
