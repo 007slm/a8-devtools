@@ -46,7 +46,7 @@
 
 `a8-swarm` 只在 DSH 生效，Antigravity 的 `plugin.json`、`hooks.json`、`config.json` 和共享 `skills/` 均未改动。
 
-“蜂群模式”是独立 Agent preset，不是 `swarm_run` 工具：主 Agent 在该 preset 里以软件团队 Lead 身份工作，使用 DSH 原生 `team_task_*`、`subagent`、`send_message` 协作。Lead persona 写明角色定位、团队规模、任务板工作流和团队保护要求；Lead 不默认领取实现类任务，除不触碰仓库的纯事实问答外必须先启动 worker，只有 worker 全部受阻或失败时才可接管。任何改代码、行为、配置语义或准备提交的改动至少 2 个 worker：实现者 + 独立验证者（不能同一人）；实现任务与独立验证任务成对创建（验证可先准备测试计划/隔离环境，再用 `blocked_by` 等实现产物），涉及契约/权限再加文档同步/只读风险审查。验证者只写测试、报告或隔离环境，不写实现源码；Lead 复核独立验证证据、最终验收并提交，不得独自包办首轮单测、复跑和文档核对。
+“蜂群模式”是独立 Agent preset，不是 `swarm_run` 工具：主 Agent 在该 preset 里始终是编排、审查和管理层，使用 DSH 原生 `subagent`、`send_message`（复杂团队再加 `team_task_*`）协作，但**不是默认 Deep Research，也不亲自做调研/实现/文档/验证**。Lead 默认状态是调度与等待，以保持随时接收新用户需求、方向调整、追加或改派 worker 的能力。普通问答、代码解释、方案讨论、单文件查阅、只读调查：派 1 个只读 worker 快速调研并审查答复，不建 Team 板/Goal；单点低风险小修（1–2 文件、验收清晰、无需独立环境复现）：派 1 个 worker 实现并自测，需要时最多加 1 个独立验证者（共 1–2 个），Lead 不直接改、不建 Goal；只有多文件/多模块、实质行为/契约/权限变更或有多个独立交付物时才走 2–4 个 worker 的团队通道，并在中高风险/需要独立复现时成对创建实现与独立验证任务（验证者非实现者，只写测试/报告/隔离环境）；文档同步/只读风险审查按需加，不默认全配。Lead 保留最终证据复核、最终验收与提交；轻量任务由 worker 自答/自测，Lead 审查后交付。
 
 团队保护配置：
 
@@ -58,9 +58,9 @@
 
 profile 的 `agent-preset-registry.selectedDefault` 设置为 `a8-swarm`，新会话默认进入蜂群模式；Standard 保留作回退。运行时可调字段是 `presetId`、`stallMs`、`maxWorkerMs`、`tickMs`、`minActiveWorkers`、`underuseMs`、`nudgeCooldownMs`。
 
-复杂任务的目标模式：预设包含 `tool-goal`，Host base 挂载 `goal` 与 `goal-round-driver`。Lead 在初步建板后，若判断任务需要 ≥2 个 worker/独立工作流或跨多个自动轮次/阶段，应在启动 worker 前调用 `create_goal`（先 `get_goal`，一个会话只保留一个当前 goal）；简单问答、小单文件修改和一轮可完成的任务不创建 goal。每个自动 Goal Round 由 Lead 用 `get_goal` 和 `team_task_list` 对照 objective、验收标准与真实证据，达标才 `complete`，同一阻塞达到工具连续轮数阈值才 `blocked`。这是 persona 的语义判断，不是 runtime 硬门禁；goal 只负责完成目标与自动续行，不替代 Team 任务板。
+目标模式：预设包含 `tool-goal`，Host base 挂载 `goal` 与 `goal-round-driver`。只有任务本身长期、多阶段、预计跨多个自动 Goal Round（如跨模块迁移、批处理、长周期验证）才调用 `create_goal`（先 `get_goal`，一个会话只保留一个当前 goal）；普通问答、讨论、单点小修、一次并行即可完成的 Team 任务都不创建 goal。不要因为“有 2 个 worker”或“用了 Team”创建 goal；Goal 不是 Deep Research 或并行度开关。每个自动 Goal Round 由 Lead 用 `get_goal` 和 `team_task_list` 对照 objective、验收标准与真实证据，达标才 `complete`，同一阻塞达到工具连续轮数阈值才 `blocked`。这是 persona 的语义判断，不是 runtime 硬门禁；goal 只负责长期目标与自动续行，不替代 Team 任务板。
 
-持续并行与调度巡检：Lead persona 要求 worker 完成/失败/空闲后立即补位、复用 inactive 专家、只把真实写冲突或依赖串行、确认 P1 立即建修复和独立验证任务；不以覆盖率或 active worker 数代替用户目标。任何改代码、行为、配置语义或准备提交的改动至少 2 个 worker：实现者 + 独立验证者；实现任务与独立验证任务成对创建，验证者只写测试/报告/隔离环境；Lead 复核独立验证证据、最终验收并提交，不独自包办首轮单测、复跑和文档核对；看门狗/纯监督成员不计入 4–6 个交付并行度。`a8-swarm-runtime` 的 `SwarmScheduler` 对 `active` 且 `armed` 的 goal、`running` 的蜂群根会话，每 `tickMs` 观察一次 `subagents.capacityOf(root).running`；若低于 `minActiveWorkers`（默认 4，且不超过 `limit`）持续 `underuseMs`（默认 120000 毫秒），在 Lead 下一步注入一条 `source.kind='a8-swarm-scheduler'` 的非人类提醒，内容包括当前运行数/容量、任务板计数和本轮欠饱和提醒序号；同一根在 `nudgeCooldownMs`（默认 600000 毫秒）内只提醒一次。连续多次提醒会升级措辞：不得只用“剩下的是串行工作”跳过，必须给出具体任务 ID、`blocked_by`/独占写资源或剩余独立工作证据；欠饱和恢复（running 达标）或目标不再 active/armed 时清零序号。巡检不自动创建任务、不启动/停止 worker，也不改变 Team 模式；如果 Lead 给出真实串行证据，可暂不补位。该提醒用于暴露欠饱和和打破“串行”偷懒，不是并行度的硬保证。
+并行调度与巡检：并行调度纪律只对已决定走团队且确有多个独立交付物/并行收益的任务生效。Lead 要求 worker 完成/失败/空闲后按需验收、重派或补下一批、复用 inactive 专家；如果剩余工作自然收窄为一个实现者/真实串行，就结束并行，不硬凑 4–6 个；看门狗/纯监督成员不计入交付并行度。实现/验证成对任务、文档/风险审查只在需要的多工作流团队任务中按需启用；普通问答与单点低风险小修不走该流程。`a8-swarm-runtime` 的 `SwarmScheduler` 仅对 `active` 且 `armed` 的 goal、`running` 的蜂群根会话生效，每 `tickMs` 观察一次 `subagents.capacityOf(root).running`；若低于 `minActiveWorkers`（默认 4，且不超过 `limit`）持续 `underuseMs`（默认 120000 毫秒），在 Lead 下一步注入一条 `source.kind='a8-swarm-scheduler'` 的非人类提醒，内容包括当前运行数/容量、任务板计数和本轮欠饱和提醒序号；同一根在 `nudgeCooldownMs`（默认 600000 毫秒）内只提醒一次。连续多次提醒会升级措辞：不得只用“剩下的是串行工作”跳过，必须给出具体任务 ID、`blocked_by`/独占写资源或剩余独立工作证据；欠饱和恢复（running 达标）或目标不再 active/armed 时清零序号。巡检不自动创建任务、不启动/停止 worker，也不改变 Team 模式；如果 Lead 给出真实串行证据，可暂不补位。该提醒只服务长期目标下的欠饱和，不是并行度或“深度”的硬保证。
 
 ## 怎么验证
 
