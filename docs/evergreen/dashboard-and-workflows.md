@@ -19,7 +19,7 @@
 
 ```text
 前端唯一源码: modules/devtools/web (React + Tailwind v4 + HeroUI v3)
-    │  npm run build (tsc -b && vite build; base: './', format: 'iife', inlineDynamicImports: true)
+    │  yarn run build (tsc -b && vite build; base: './', format: 'iife', inlineDynamicImports: true)
     ▼
 唯一静态产物: modules/devtools/ui/{index.html, preload.js, assets/index.js}
     ├──► 入口 1: a8-devtools.exe 桌面主窗 (Tauri IPC invoke)
@@ -28,7 +28,7 @@
 ```
 
 ### 1.1 防白屏核心不变量（强制守恒）
-1. **经典 IIFE 单包输出**：`vite.config.ts` 固定 `base: './'`、IIFE 单包 `assets/index.js`（CSS 运行时内联注入），并通过 `classicSidecarHtmlPlugin()` 剥离 `<script>` 与 `<link>` 的 `type="module"` 和 `crossorigin` 属性，防止自定义协议 WebView（`plugin://`、`vscode-webview://`、`Origin: null`）因 CORS 或 Hash 缓存失配白屏；`npm run build` 同时执行 `vite.config.shot.ts`（`src/shot/main.ts`）产出独立轻包 `ui/shot.{html,js,css}`（IIFE 全局名 `A8Shot`），避免截图覆盖层加载 3.7MB 主 React 包。
+1. **经典 IIFE 单包输出**：`vite.config.ts` 固定 `base: './'`、IIFE 单包 `assets/index.js`（CSS 运行时内联注入），并通过 `classicSidecarHtmlPlugin()` 剥离 `<script>` 与 `<link>` 的 `type="module"` 和 `crossorigin` 属性，防止自定义协议 WebView（`plugin://`、`vscode-webview://`、`Origin: null`）因 CORS 或 Hash 缓存失配白屏；`yarn run build` 同时执行 `vite.config.shot.ts`（`src/shot/main.ts`）产出独立轻包 `ui/shot.{html,js,css}`（IIFE 全局名 `A8Shot`），避免截图覆盖层加载 3.7MB 主 React 包。
 2. **`preload.js` 桥接与单一产物约束**：`index.html` 在主脚本前加载 `./preload.js`（`main.mjs` 优先读取宿主 `sidecar_sdk/preload.js`，非宿主环境回退 `public/preload.js` 静默兜底）；禁止再存在独立手写 `sidecars/panel/index.html` 独立副本，构建产物缺失时直接返回 `503`。
 3. **顶层容错与环境隔离**：`main.tsx` 永久包裹 `RootErrorBoundary`；`App.tsx` 通过 `isStandaloneSidecar` 在独立看板模式下跳过桌面端 `get_workspaces` / `get_net_speed` 轮询。
 4. **Origin 与鉴权分流边界（`sidecar.rs` & `main.mjs`）**：
@@ -102,5 +102,5 @@
 
 ## 6. 交付验证标准与非目标
 
-- **交付必查清单**：改前端后 `npm run build` 检查 `modules/devtools/ui/index.html` 无 `type="module"`/`crossorigin` 且含 `preload.js` + `assets/index.js`；改服务端后校验无 Origin / `Origin: null` / `plugin://` 返回 `200`，外部 Origin 调用 `/api/*` 返回 `403`；若更新 `main.mjs` 须重启插件 Sidecar 进程。
+- **交付必查清单**：改前端后 `yarn run build` 检查 `modules/devtools/ui/index.html` 无 `type="module"`/`crossorigin` 且含 `preload.js` + `assets/index.js`；改服务端后校验无 Origin / `Origin: null` / `plugin://` 返回 `200`，外部 Origin 调用 `/api/*` 返回 `403`；若更新 `main.mjs` 须重启插件 Sidecar 进程。
 - **非目标**：不为插件 Sidecar 单独维护另一套 HTML/前端工程；不允许 `get_repo_git_diff`、提案读取或 `RepoDocsBrowser` 写入越出白名单目录。

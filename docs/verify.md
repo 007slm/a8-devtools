@@ -12,7 +12,7 @@
 | **`modules/cowfs/`** (`libcowfs`、`cowfs.exe`) | **D1 + D2** | 仅跑 `tests/unit_test.rs` 临时目录单测，未验证 WinFsp 真实挂载 Copy-Up 与 `bindflt` `--direct` 目录物理属性 |
 | **`modules/cowlink_overlay/`** (`cowlink_overlay.dll`) | **D1 + D2 + D6** | 仅跑 `cargo check`，未检查 HKLM 前导 7 空格注册表项、内嵌角标释放与 `release.mjs` 对 Explorer / `cowfs.exe` 文件锁的热改名避让 |
 | **`modules/devtools/` Rust 宿主** (`main.rs`、`sidecar.rs`、`agent_mind.rs`、`drift_log.rs`、`net_speed.rs`、`taskbar_window.rs`、`hotkey.rs`、`shot.rs`、`diag.rs`、`settings.rs`) | **D1 + D3 + D4** | 仅跑 `cargo test`，未启动实机校验单实例唤醒、零黑窗、`:18765` Origin `403` 拦截、UIA 网速条、`Ctrl+Alt+A` 多屏截图与注册表开机自启 |
-| **`modules/devtools/web/` 与 `modules/devtools/ui/`** | **D1 + D3** | 仅在 `vite` 开发服预览通过，未执行 `npm run build` 核验 `ui/index.html` 与独立轻包 `ui/shot.{html,js,css}` 经典 IIFE 输出及三端零白屏 |
+| **`modules/devtools/web/` 与 `modules/devtools/ui/`** | **D1 + D3** | 仅在 `vite` 开发服预览通过，未执行 `yarn run build` 核验 `ui/index.html` 与独立轻包 `ui/shot.{html,js,css}` 经典 IIFE 输出及三端零白屏 |
 | **`plugins/a8-agent-mind/`** (`sidecars/panel/{main,drift_log}.mjs`、`mcp/drift_sensor.mjs`、`agents/`、`skills/`、`scripts/`、`decisions/`、`dsh/`) | **D1 + D5** | 改完 Agent/技能/MCP/Sidecar 后未跑 `check_plugin_agents.py`、`scan_docs_sync.mjs`、`judge_router.py`、`test_statechart_engine.mjs`、`test_herdr.mjs`、`test_review.mjs`、`drift_sensor.mjs` 与 `:18766` Token/Origin 实测；改 `dsh/` 适配层却未重装 bundle、未在新会话核验技能编目与 `a8-mind-rules` 常驻段 |
 | **`scripts/lints/` 与 `scripts/release.mjs`** | **D1 + D6** | 仅改单一检查脚本未跑全套 4 项门禁，或未通过 `release.mjs` 核验 `dist/` 产物完整性与 `SHA256SUMS.txt` |
 
@@ -55,9 +55,9 @@
 - **第一现场日志路径**：`%LOCALAPPDATA%\cowlink\workspaces\*\meta.json`、`<源目录>\.cowdiff\*\meta.json`、`scripts\logs\driver_install.log`。
 
 ### D3：三端同源 IIFE 构建、防白屏与 Origin `403` 安全边界实机
-- **前置条件**：`modules/devtools/web/` 已安装依赖（`npm ci`/`npm install`）；分别准备桌面端/进程内看板与插件 Sidecar。
+- **前置条件**：`modules/devtools/web/` 已安装依赖（`yarn install`）；分别准备桌面端/进程内看板与插件 Sidecar。
 - **启动与探活**：
-  - 构建并静态查验产物：`cd modules/devtools/web; npm run build; cd ../../..`（必跑 `tsc -b && vite build && vite build --config vite.config.shot.ts`；本机 `oxlint` 原生绑定正常时可选加跑 `npm run lint`）；
+  - 构建并静态查验产物：`cd modules/devtools/web; yarn run build; cd ../../..`（必跑 `tsc -b && vite build && vite build --config vite.config.shot.ts`；本机 `oxlint` 原生绑定正常时可选加跑 `yarn run lint`）；
   - 入口 1（桌面端）：`.\start.bat`（或 `cargo run -p devtools`）；
   - 入口 2（进程内 Web `:18765`，`sidecar.rs`）：桌面端点击「浏览器独立打开」后，探活 `http://127.0.0.1:18765/api/agent-mind/overview`；
   - 入口 3（插件 Sidecar `:18766`，`plugins/a8-agent-mind/sidecars/panel/main.mjs`）：`node plugins/a8-agent-mind/sidecars/panel/main.mjs`，确认输出 `Dashboard ready on http://127.0.0.1:18766`。
@@ -126,7 +126,7 @@
   Get-Content dist\a8-devtools-v0.1.0-win-x64\SHA256SUMS.txt
   Get-FileHash dist\a8-devtools-v0.1.0-win-x64\a8-devtools.exe,dist\a8-devtools-v0.1.0-win-x64\cowfs.exe,dist\a8-devtools-v0.1.0-win-x64\cowlink_overlay.dll -Algorithm SHA256
   ```
-- **真通过物理判据**：流水线依次通过 4 项静态门禁、前端 `npm run build`、`cargo test --workspace` 与 `cargo build --release --workspace`；`dist/a8-devtools-v0.1.0-win-x64/` 及同名 `.zip` 完整包含 `a8-devtools.exe`、`cowfs.exe`、`cowlink_overlay.dll`、`SHA256SUMS.txt` 与 `scripts/` 驱动安装包；`Get-FileHash` 与 `SHA256SUMS.txt` 逐字节一致，且新版 `a8-devtools.exe` 正常拉起。
+- **真通过物理判据**：流水线依次通过 4 项静态门禁、前端生产构建、`cargo test --workspace` 与 `cargo build --release --workspace`；`dist/a8-devtools-v0.1.0-win-x64/` 及同名 `.zip` 完整包含 `a8-devtools.exe`、`cowfs.exe`、`cowlink_overlay.dll`、`SHA256SUMS.txt` 与 `scripts/` 驱动安装包；`Get-FileHash` 与 `SHA256SUMS.txt` 逐字节一致，且新版 `a8-devtools.exe` 正常拉起。
 - **第一现场日志路径**：`dist/a8-devtools-v0.1.0-win-x64/SHA256SUMS.txt`、`target/release/`。
 
 ---
