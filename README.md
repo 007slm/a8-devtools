@@ -6,7 +6,7 @@
 
 **AI-native 开发 Harness：给 AI 编码用的 Windows 工程工作台**
 
-[![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6.svg?style=flat-square&logo=windows)](https://microsoft.com) [![Stack](https://img.shields.io/badge/Stack-Rust%20%2B%20Tauri%202%20%2B%20Node.js-DEA584.svg?style=flat-square&logo=rust)](https://tauri.app/) [![Harness](https://img.shields.io/badge/Harness-DeepSeek%20Harness%20%2B%20Antigravity-6f42c1.svg?style=flat-square)](https://github.com/007slm/a8-devtools) [![Local-first](https://img.shields.io/badge/Local--first-local%20assets%20%2B%20external%20AI%20services-success.svg?style=flat-square&logo=shield)](https://github.com/007slm/a8-devtools) [![License](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6.svg?style=flat-square&logo=windows)](https://microsoft.com) [![Stack](https://img.shields.io/badge/Stack-Rust%20%2B%20Tauri%202%20%2B%20Node.js-DEA584.svg?style=flat-square&logo=rust)](https://tauri.app/) [![Harness](https://img.shields.io/badge/Harness-DeepSeek%20Harness%20%2B%20Antigravity-6f42c1.svg?style=flat-square)](https://github.com/007slm/a8-devtools) [![Local-first](https://img.shields.io/badge/Local--first-local%20assets%20%2B%20external%20AI%20services-success.svg?style=flat-square&logo=shield)](https://github.com/007slm/a8-devtools) [![License](https://img.shields.io/badge/License-MITNC--1.0-red.svg?style=flat-square)](LICENSE)
 
 <p align="center">
   <b>让 AI 在一个"改不坏、丢不了、学得会"的环境里写代码</b><br/>
@@ -17,7 +17,7 @@
 
 [看界面](#-界面巡览) • [它解决什么](#-它解决什么) • [一条流水线](#-一条流水线) • [为什么是它](#-为什么是它) • [DeepSeek Harness 集成](#deepseek-harness-集成) • [Antigravity 支持](#antigravity-支持) • [快速上手](#-快速上手) • [深入了解](#-想深入了解)
 
-**独立开源项目声明**：a8-devtools 不是 DeepSeek 或 Antigravity 的官方产品，也没有官方背书；DeepSeek Harness、DeepSeek 与 Antigravity 的名称和权益归各自权利人所有。
+**独立项目声明**：a8-devtools 不是 DeepSeek 或 Antigravity 的官方产品，也没有官方背书；DeepSeek Harness、DeepSeek 与 Antigravity 的名称和权益归各自权利人所有。
 
 </div>
 
@@ -32,7 +32,7 @@
 - [Antigravity 支持](#antigravity-支持)
 - [快速上手](#-快速上手)
 - [想深入了解](#-想深入了解)
-- [参与贡献与开源协议](#-参与贡献与开源协议)
+- [参与贡献与许可协议](#-参与贡献与许可协议)
 
 ---
 
@@ -129,7 +129,7 @@ flowchart LR
 - **原生 Windows**：托盘、任务栏网速条、多屏冻结截图、Explorer 角标与写时复制文件系统全部原生实现；后台探测与外部命令走原生 Win32 API 或 `CREATE_NO_WINDOW`，不弹黑窗。桌面程序启动后会常驻托盘，并按设置采样网速、显示远控警示，这些是本机后台能力，不是"零后台占用"。
 - **同一 harness，两个一等宿主**：Antigravity 与 DeepSeek Harness 不是"两个 IDE 共用一份插件"，而是共用 `skills/` 与 `rules/` 真源、各有宿主适配层的两个前沿。Antigravity 侧保留原生 Hook、专职子代理与看板闭环；DSH 侧有独立 bundle 与仅在 DSH 生效的"蜂群模式"并行编排。
 - **敢让你试错**：写时复制工作区秒级创建，改坏了删掉即可，源仓库不被改写；实际磁盘占用取决于差异层大小，`bindflt` 直通映射是另一条路径，不等同于写时复制隔离。
-- **开源可改**：MIT 协议，桌面层 Rust + Tauri 2，治理插件与 DSH 适配层为 Node.js / Python 脚本，规则和检查都放在明面上。
+- **源码可用、可改**：[MITNC-1.0（MIT + NO CLAUDE License）](LICENSE)，桌面层 Rust + Tauri 2，治理插件与 DSH 适配层为 Node.js / Python 脚本，规则和检查都放在明面上。
 
 ---
 
@@ -342,9 +342,9 @@ cowfs unlink E:\Workspaces\FeatureA
 
 ---
 
-## 🤝 参与贡献与开源协议
+## 🤝 参与贡献与许可协议
 
-本项目基于 [MIT License](LICENSE) 开源，欢迎 Issue 与 Pull Request。
+本项目自有部分以 [MITNC-1.0（MIT + NO CLAUDE License）](LICENSE) 发布，欢迎 Issue 与 Pull Request。这是 source-available 许可证，不是 OSI 认可的开源许可证：仅排除 Anthropic 及许可证列明的 Claude 相关主体，其他主体仍按 MIT 式条款获授权。仓内改编自 pstack 的部分、打包的第三方依赖及其他有独立版权声明的部分，仍受各自原许可证约束；此前已按 MIT 发布的版本仍适用当时的 MIT 授权。
 
 - 动手前先读 [AGENTS.md](AGENTS.md) 的架构地图与红线；
 - 改动后按 [docs/verify.md](docs/verify.md) 跑对应验证；

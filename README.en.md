@@ -6,7 +6,7 @@
 
 **AI-native development harness: a Windows engineering workbench for AI coding**
 
-[![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6.svg?style=flat-square&logo=windows)](https://microsoft.com) [![Stack](https://img.shields.io/badge/Stack-Rust%20%2B%20Tauri%202%20%2B%20Node.js-DEA584.svg?style=flat-square&logo=rust)](https://tauri.app/) [![Harness](https://img.shields.io/badge/Harness-DeepSeek%20Harness%20%2B%20Antigravity-6f42c1.svg?style=flat-square)](https://github.com/007slm/a8-devtools) [![Local-first](https://img.shields.io/badge/Local--first-local%20assets%20%2B%20external%20AI%20services-success.svg?style=flat-square&logo=shield)](https://github.com/007slm/a8-devtools) [![License](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6.svg?style=flat-square&logo=windows)](https://microsoft.com) [![Stack](https://img.shields.io/badge/Stack-Rust%20%2B%20Tauri%202%20%2B%20Node.js-DEA584.svg?style=flat-square&logo=rust)](https://tauri.app/) [![Harness](https://img.shields.io/badge/Harness-DeepSeek%20Harness%20%2B%20Antigravity-6f42c1.svg?style=flat-square)](https://github.com/007slm/a8-devtools) [![Local-first](https://img.shields.io/badge/Local--first-local%20assets%20%2B%20external%20AI%20services-success.svg?style=flat-square&logo=shield)](https://github.com/007slm/a8-devtools) [![License](https://img.shields.io/badge/License-MITNC--1.0-red.svg?style=flat-square)](LICENSE)
 
 <p align="center">
   <b>Give AI a place where it can't break things, can't lose context, and doesn't relearn the same lessons</b><br/>
@@ -17,7 +17,7 @@
 
 [See it](#-screenshots) • [What It Solves](#-what-it-solves) • [The Pipeline](#-the-pipeline) • [Why This One](#-why-this-one) • [DeepSeek Harness Integration](#deepseek-harness-integration) • [Antigravity Support](#antigravity-support) • [Quick Start](#-quick-start) • [Go Deeper](#-go-deeper)
 
-**Independent open-source project notice**: a8-devtools is not an official product of DeepSeek or Antigravity and has no official endorsement. The names and rights of DeepSeek Harness, DeepSeek and Antigravity belong to their respective owners.
+**Independent project notice**: a8-devtools is not an official product of DeepSeek or Antigravity and has no official endorsement. The names and rights of DeepSeek Harness, DeepSeek and Antigravity belong to their respective owners.
 
 </div>
 
@@ -129,7 +129,7 @@ This is the full shape of the product. Each host joins the pipeline through its 
 - **Native Windows**: Tray, taskbar network-speed bar, frozen multi-monitor screenshots, Explorer overlay and the copy-on-write filesystem are all implemented natively; background probes and external commands go through native Win32 APIs or `CREATE_NO_WINDOW`, so no console windows flash. After launch the desktop app stays in the tray and, per your settings, samples network speed and shows a remote-control warning. These are local background capabilities, not "zero background footprint".
 - **One harness, two first-class hosts**: Antigravity and DeepSeek Harness are not "two IDEs sharing one plugin". They are two fronts of the same harness that share the `skills/` and `rules/` source of truth, each with its own host adapter layer. The Antigravity side keeps native hooks, dedicated subagents and the dashboard loop; the DSH side has its own bundle and a DSH-only "Swarm mode" for parallel orchestration.
 - **Safe to experiment**: Copy-on-write workspaces are created in seconds; delete a broken one and the source repository is never rewritten. Actual disk usage depends on the size of the diff layer; a `bindflt` passthrough mapping is a separate path and not the same as copy-on-write isolation.
-- **Open and editable**: MIT license. The desktop layer is Rust + Tauri 2; the governance plugin and DSH adapter are Node.js / Python scripts, and rules and checks are out in the open.
+- **Source-available and editable**: [MITNC-1.0 (MIT + NO CLAUDE License)](LICENSE). The desktop layer is Rust + Tauri 2; the governance plugin and DSH adapter are Node.js / Python scripts, and rules and checks are out in the open.
 
 ---
 
@@ -344,7 +344,7 @@ cowfs unlink E:\Workspaces\FeatureA
 
 ## 🤝 Contributing & License
 
-Released under the [MIT License](LICENSE). Issues and pull requests are welcome.
+The project's own work is released under [MITNC-1.0 (MIT + NO CLAUDE License)](LICENSE). Issues and pull requests are welcome. This is a source-available license, not an OSI-approved open-source license: it excludes only Anthropic and the Claude-related parties named in the license, while everyone else still receives MIT-style permissions. Parts adapted from pstack, bundled third-party dependencies, and other parts carrying their own copyright notices remain under their respective original licenses. Versions previously released under MIT remain subject to the MIT license granted at that time.
 
 - Read [AGENTS.md](AGENTS.md) for the architecture map and red lines before changing code.
 - After a change, follow [docs/verify.md](docs/verify.md) and run the matching verification.
