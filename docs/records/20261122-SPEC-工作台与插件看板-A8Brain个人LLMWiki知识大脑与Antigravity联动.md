@@ -1,9 +1,12 @@
 # SPEC：A8 Brain 个人 LLM Wiki 知识大脑与 Antigravity 联动
 
 - **日期**：2026-11-22
-- **状态**：已落地（当时有效）
+- **状态**：部分失效（被 20261221-ADR-工作台与插件看板-移除A8Brain知识库log机制.md 更新）
 - **域**：dashboard-and-workflows.md, agent-mind-governance.md
 - **取代**：无
+
+> **[部分失效（2026-12-21）]**
+> 以下正文为当时历史快照（当时验证结论仅针对旧方案）。其中的 `log.md` 机制（自举、路径白名单、删除保护与技能收口步骤）已被 [移除 A8 Brain 知识库的 log.md 机制](20261221-ADR-工作台与插件看板-移除A8Brain知识库log机制.md) 取代；知识库现为 `SCHEMA.md`、`index.md`、`raw/`、`pages/` 四部分，当前系统真相请以常青文档 [dashboard-and-workflows.md](../evergreen/dashboard-and-workflows.md) 为准。
 
 ---
 

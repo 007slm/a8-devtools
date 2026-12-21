@@ -241,7 +241,7 @@ Antigravity 读取与 DSH 完全相同的 12 个 `a8-*` 技能与两份规则真
 
 - **常驻规则**：`rules/mind-rules.md` 与 `rules/TOKENS.md` 均带 `trigger: always_on` frontmatter，由 Antigravity 随会话注入，覆盖沟通铁律、架构红线、文档治理与 Token 节流；DSH 的 `a8-mind` 直读的是同一份文件。红线要求常驻 Rule 文件不超过 `20,000 B`（防 24 KB 截断），DSH 的 `a8-mind` 另有 `24,000` 字节的段落上限。
 - **自动内功**：`a8-workflow` 在写代码、修 Bug、查报错、分析源码、重构或性能排障前默认加载，并路由到 `analyze`、`bug-fix`、`perf`、`feature`、`long-task` 五份场景指南；`a8-ui-design` 在新建或重构页面、看板与前端交互时自动生效（`disable-slash-command: true`，无手动斜杠命令）。
-- **知识大脑**：`a8-brain` 保留模型可见，支持自然语言触发或 `/a8-brain`，由用户显式唤起，整理默认位于插件根 `wiki/` 的 LLM Wiki（`raw/` 收件箱、`pages/` 互链知识页、`index.md` / `log.md`），也可从看板一键回到 Antigravity 整理、头脑风暴或体检。
+- **知识大脑**：`a8-brain` 保留模型可见，支持自然语言触发或 `/a8-brain`，由用户显式唤起，整理默认位于插件根 `wiki/` 的 LLM Wiki（`SCHEMA.md` 整理规范、`index.md` 导航索引、`raw/` 收件箱、`pages/` 互链知识页），也可从看板一键回到 Antigravity 整理、头脑风暴或体检。
 - **手动斜杠技能**：其余 9 个统一 `disable-model-invocation: true`，不进入日常模型清单，由用户手敲 `/a8-prompt`、`/a8-statechart`、`/a8-trace`、`/a8-commit`、`/a8-judge`、`/a8-improve`、`/a8-ui-verify`、`/a8-dsh-review`、`/a8-herdr` 触发；其中 `/a8-herdr` 用于外部执行编排，`/a8-dsh-review` 用于只读跨文件深度终审，二者都经 Herdr GUI 的可见标签页调度 OpenCode。
 - **日常文档同步**：开发中触及架构、契约、状态机或深层根因时，当前会话先写 `docs/records/` 工作记录，并顺手轻更 `docs/evergreen/`、`docs/verify.md` 与 `AGENTS.md`，不为此另起 `docs-sync` 子代理；全量校准交给夜间慢轨。
 

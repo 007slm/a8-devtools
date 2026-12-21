@@ -14,13 +14,12 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } 
 
 const DEFAULT_SCHEMA_MD = `# A8 Brain · LLM Wiki 维护规范 (SCHEMA)
 
-> 本知识库遵循 **LLM Wiki** 分层架构：人类随时记录原始素材（\`raw/\`），由 Antigravity（\`/a8-brain\`）负责消化提炼、分类建链维护知识网络（\`pages/\`、\`index.md\`、\`log.md\`），并在头脑风暴时按索引低 Token 精准调取。
+> 本知识库是由四件套组成的 **LLM Wiki** 分层知识库：\`SCHEMA.md\`（维护规范）、\`index.md\`（导航索引，第一入口）、\`raw/\`（原始素材收件箱）、\`pages/\`（互链知识页）。人类随时记录原始素材（\`raw/\`），由 Antigravity（\`/a8-brain\`）负责消化提炼、分类建链维护知识网络（\`pages/\`、\`index.md\`），并在头脑风暴时按索引低 Token 精准调取。
 
 ## 1. 目录职责
 
 - \`SCHEMA.md\`：本规范文件（约定分类、Frontmatter、互链与冲突处理）。
 - \`index.md\`：全库按分类组织的导航索引（每条附一句话摘要），是 \`/a8-brain\` 检索的第一入口。
-- \`log.md\`：追加式操作日志（记录每次整理归档、体检与回写）。
 - \`raw/\`：原始素材收件箱（Twitter 帖子、文章摘录、随手记、链接）。整理后只更新 Frontmatter 中的 \`status: ingested\` 与 \`ingested_at\`，**保留原始正文不可变**。
 - \`pages/\`：Antigravity 维护的互链知识页（可扁平存放 \`pages/<slug>.md\` 或按一级目录存放）。
 
@@ -33,7 +32,7 @@ const DEFAULT_SCHEMA_MD = `# A8 Brain · LLM Wiki 维护规范 (SCHEMA)
 
 1. 正文统一使用 \`[[slug]]\` 或 \`[[slug|可读名]]\` 建立条目双向链接；新建或更新页面时，同步在相关旧页面补齐自然交叉引用。
 2. 新旧观点出现冲突时，**严禁静默覆盖旧洞见**，应在条目内显式写出「适用条件分歧 / 观点演进」。
-3. 每次整理（Ingest）或体检（Lint）完成后，务必同步更新 \`index.md\` 并在 \`log.md\` 追加一条记录。
+3. 每次整理（Ingest）或体检（Lint）完成后，务必同步更新 \`index.md\`。
 `;
 
 const DEFAULT_INDEX_MD = `# A8 Brain · 知识大脑总索引
@@ -51,12 +50,6 @@ const DEFAULT_INDEX_MD = `# A8 Brain · 知识大脑总索引
 ## 工具与效率
 
 ## 待分类
-`;
-
-const DEFAULT_LOG_MD = `# A8 Brain · 变更日志
-
-> 追加式记录知识库的整理归档（Ingest）、知识体检（Lint）与头脑风暴沉淀（Compound）。
-
 `;
 
 function formatCnDateTime(date = new Date()) {
@@ -124,7 +117,6 @@ export function ensureBrainWikiScaffold(wikiRoot) {
   const defaults = [
     ['SCHEMA.md', DEFAULT_SCHEMA_MD],
     ['index.md', DEFAULT_INDEX_MD],
-    ['log.md', DEFAULT_LOG_MD],
   ];
   for (const [name, content] of defaults) {
     const target = join(wikiRoot, name);
@@ -159,12 +151,12 @@ export function normalizeWikiRelPath(raw) {
   }
   const normalized = segments.join('/');
   const allowed =
-    (segments.length === 1 && ['SCHEMA.md', 'index.md', 'log.md'].includes(segments[0])) ||
+    (segments.length === 1 && ['SCHEMA.md', 'index.md'].includes(segments[0])) ||
     (segments[0] === 'raw' && segments.length >= 2 && segments.length <= 3) ||
     (segments[0] === 'pages' && segments.length >= 2 && segments.length <= 4);
   if (!allowed) {
     throw new Error(
-      `路径越出知识库白名单（仅允许 SCHEMA.md、index.md、log.md、raw/*.md 与 pages/**/*.md）: ${normalized}`
+      `路径越出知识库白名单（仅允许 SCHEMA.md、index.md、raw/*.md 与 pages/**/*.md）: ${normalized}`
     );
   }
   return normalized;
@@ -455,7 +447,7 @@ export function scanBrainWikiOverview(pluginRoot) {
   ensureBrainWikiScaffold(wikiDir);
 
   const items = [];
-  for (const metaName of ['index.md', 'log.md', 'SCHEMA.md']) {
+  for (const metaName of ['index.md', 'SCHEMA.md']) {
     const p = join(wikiDir, metaName);
     if (existsSync(p) && statSync(p).isFile()) {
       items.push(buildEntryFromFile(wikiDir, p, 'meta'));
@@ -644,7 +636,7 @@ export function deleteBrainWikiFile(pluginRoot, relPath) {
   ensureBrainWikiScaffold(wikiDir);
   const { normalized, absPath } = resolveSafeWikiPath(wikiDir, relPath, true);
   if (!normalized.startsWith('raw/') && !normalized.startsWith('pages/')) {
-    throw new Error('不允许删除知识库核心元数据文件（SCHEMA.md / index.md / log.md）');
+    throw new Error('不允许删除知识库核心元数据文件（SCHEMA.md / index.md）');
   }
   unlinkSync(absPath);
 }
@@ -679,12 +671,12 @@ export function buildBrainLaunchPrompt(wikiDir, mode, relPath, topic) {
       const stem = cleanRel.split('/').pop().replace(/\.md$/i, '');
       return {
         title: `A8 Brain 整理素材 (${stem})`,
-        prompt: `/a8-brain 请按整理归档模式（Mode 2 Ingest）处理知识库 \`${wikiDir}\` 中的原始素材 \`${cleanRel}\`：先读 \`SCHEMA.md\` 与 \`index.md\`，提炼核心观点与方法论，写入或合并到 \`pages/\` 并建立 \`[[slug]]\` 双向链接，同步更新 \`index.md\`、\`log.md\`，最后将该 raw 素材标记为 \`status: ingested\`（保留原始正文不变）。`,
+        prompt: `/a8-brain 请按整理归档模式（Mode 2 Ingest）处理知识库 \`${wikiDir}\` 中的原始素材 \`${cleanRel}\`：先读 \`SCHEMA.md\` 与 \`index.md\`，提炼核心观点与方法论，写入或合并到 \`pages/\` 并建立 \`[[slug]]\` 双向链接，同步更新 \`index.md\`，最后将该 raw 素材标记为 \`status: ingested\`（保留原始正文不变）。`,
       };
     }
     return {
       title: 'A8 Brain 批量整理待归档素材',
-      prompt: `/a8-brain 请按整理归档模式（Mode 2 Ingest）扫描知识库 \`${wikiDir}\` 下 \`raw/\` 目录中所有 \`status: pending\` 的待整理素材：先读 \`SCHEMA.md\` 与 \`index.md\`，逐篇消化提炼后写入或合并到 \`pages/\` 并建立 \`[[slug]]\` 双向链接，同步更新 \`index.md\`、\`log.md\` 并将已处理素材标记为 \`status: ingested\`。`,
+      prompt: `/a8-brain 请按整理归档模式（Mode 2 Ingest）扫描知识库 \`${wikiDir}\` 下 \`raw/\` 目录中所有 \`status: pending\` 的待整理素材：先读 \`SCHEMA.md\` 与 \`index.md\`，逐篇消化提炼后写入或合并到 \`pages/\` 并建立 \`[[slug]]\` 双向链接，同步更新 \`index.md\` 并将已处理素材标记为 \`status: ingested\`。`,
     };
   }
   if (m === 'lint') {

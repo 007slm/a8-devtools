@@ -112,12 +112,12 @@ function buildClientBrainPrompt(
       const stem = (rp.split('/').pop() || rp).replace(/\.md$/i, '');
       return {
         title: `A8 Brain 整理素材 (${stem})`,
-        prompt: `/a8-brain 请按整理归档模式（Mode 2 Ingest）处理知识库 \`${wikiDir}\` 中的原始素材 \`${rp}\`：先读 \`SCHEMA.md\` 与 \`index.md\`，提炼核心观点与方法论，写入或合并到 \`pages/\` 并建立 \`[[slug]]\` 双向链接，同步更新 \`index.md\`、\`log.md\`，最后将该 raw 素材标记为 \`status: ingested\`（保留原始正文不变）。`,
+        prompt: `/a8-brain 请按整理归档模式（Mode 2 Ingest）处理知识库 \`${wikiDir}\` 中的原始素材 \`${rp}\`：先读 \`SCHEMA.md\` 与 \`index.md\`，提炼核心观点与方法论，写入或合并到 \`pages/\` 并建立 \`[[slug]]\` 双向链接，同步更新 \`index.md\`，最后将该 raw 素材标记为 \`status: ingested\`（保留原始正文不变）。`,
       };
     }
     return {
       title: 'A8 Brain 批量整理待归档素材',
-      prompt: `/a8-brain 请按整理归档模式（Mode 2 Ingest）扫描知识库 \`${wikiDir}\` 下 \`raw/\` 目录中所有 \`status: pending\` 的待整理素材：先读 \`SCHEMA.md\` 与 \`index.md\`，逐篇消化提炼后写入或合并到 \`pages/\` 并建立 \`[[slug]]\` 双向链接，同步更新 \`index.md\`、\`log.md\` 并将已处理素材标记为 \`status: ingested\`。`,
+      prompt: `/a8-brain 请按整理归档模式（Mode 2 Ingest）扫描知识库 \`${wikiDir}\` 下 \`raw/\` 目录中所有 \`status: pending\` 的待整理素材：先读 \`SCHEMA.md\` 与 \`index.md\`，逐篇消化提炼后写入或合并到 \`pages/\` 并建立 \`[[slug]]\` 双向链接，同步更新 \`index.md\` 并将已处理素材标记为 \`status: ingested\`。`,
     };
   }
   if (mode === 'lint') {
@@ -674,7 +674,7 @@ export function BrainWikiView({ callTauri, pushToast, isStandalone = false }: Br
       });
     }
 
-    // meta tab: index.md, log.md, SCHEMA.md
+    // meta tab: index.md, SCHEMA.md
     return (
       <div className="space-y-1.5">
         {(overview?.meta_files || []).map((m) => {
@@ -682,9 +682,7 @@ export function BrainWikiView({ callTauri, pushToast, isStandalone = false }: Br
           const desc =
             m.rel_path === 'index.md'
               ? '全库分类目录，/a8-brain 低 Token 检索第一入口'
-              : m.rel_path === 'log.md'
-                ? '按时间追加的整理、体检与头脑风暴沉淀日志'
-                : 'LLM Wiki 维护契约、分类与双链演进规范';
+              : 'LLM Wiki 维护契约、分类与双链演进规范';
           return (
             <button
               key={m.rel_path}
@@ -825,7 +823,7 @@ export function BrainWikiView({ callTauri, pushToast, isStandalone = false }: Br
                 total: stats?.raw_total ?? 0,
                 icon: Inbox,
               },
-              { id: 'meta' as const, label: '索引与日志', count: overview?.meta_files.length ?? 3, icon: FileText },
+              { id: 'meta' as const, label: '索引与规范', count: overview?.meta_files.length ?? 2, icon: FileText },
             ]
           ).map((tab) => {
             const Icon = tab.icon;

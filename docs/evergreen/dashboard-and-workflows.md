@@ -5,6 +5,7 @@
 > **相关记录（渐进式披露）**：
 > - [上下文漂移被动传感器 MCP 工具与三端治理看板](../records/20261203-SPEC-工作台与插件看板-上下文漂移被动传感器MCP工具与治理看板.md)
 > - [A8 Brain 个人 LLM Wiki 知识大脑与 Antigravity 联动规范](../records/20261122-SPEC-工作台与插件看板-A8Brain个人LLMWiki知识大脑与Antigravity联动.md)
+> - [移除 A8 Brain 知识库的 log.md 机制](../records/20261221-ADR-工作台与插件看板-移除A8Brain知识库log机制.md)
 > - [三端同源 Dashboard 白屏根因与防踩坑指南](../records/20261114-BUG-工作台与插件看板-三端同源Dashboard白屏根因与防踩坑指南.md)
 > - [Grok 每日 AI 提案面板与 Antigravity 联动契约](../records/20261115-SPEC-工作台与插件看板-Grok每日AI提案面板与Antigravity联动契约.md)
 > - [提交前 Git Diff 人工代码审核工作台设计](../records/20261116-SPEC-工作台与插件看板-提交前GitDiff人工代码审核工作台设计.md)
@@ -90,10 +91,10 @@
 ## 5. 个人知识大脑（`A8 Brain` LLM Wiki 与 Antigravity 联动）
 
 - **一级独立入口与双端同构**：在桌面端左侧导航与独立看板/Sidecar 顶栏并列提供 **`知识大脑`**（`brain` / `?tab=brain`，`BrainWikiView.tsx`），共用安全零 HTML 注入渲染器 `MarkdownArticle.tsx`（支持 `[[slug|label]]` 双向链接可点击芯片跳转与断链标识）与统一唤起器 `antigravityLauncher.ts`。
-- **存储、自举与 `config.json` 配置**：默认位于 `plugins/a8-agent-mind/wiki/`（已 `.gitignore` 仅本地保存），首次访问幂等自举 `SCHEMA.md`、`index.md`、`log.md`、`raw/`、`pages/`；支持通过 `set_brain_wiki_dir`（`POST /api/agent-mind/brain/set-dir`）仅改写 `config.json` 的 `wiki_dir` 字段指向任意外部目录/私有仓（`AgentMindModelConfigPanel.tsx` 保存模型参数时保留 `wiki_dir` 等附加键）。
+- **存储、自举与 `config.json` 配置**：默认位于 `plugins/a8-agent-mind/wiki/`（已 `.gitignore` 仅本地保存），首次访问幂等自举 `SCHEMA.md`、`index.md`、`raw/`、`pages/` 四部分；支持通过 `set_brain_wiki_dir`（`POST /api/agent-mind/brain/set-dir`）仅改写 `config.json` 的 `wiki_dir` 字段指向任意外部目录/私有仓（`AgentMindModelConfigPanel.tsx` 保存模型参数时保留 `wiki_dir` 等附加键）。
 - **控制面与安全边界（`brain_wiki.rs` ↔ `brain_wiki.mjs`）**：
   - 8 个对称接口：`get_brain_wiki_overview`（`GET /api/agent-mind/brain/overview`）、`read_brain_wiki_file`（`.../brain/read`）、`create_brain_raw_note`（`.../brain/raw/create`）、`save_brain_wiki_file`（`.../brain/save`）、`delete_brain_wiki_file`（`.../brain/delete`）、`open_brain_wiki_dir`（`.../brain/open-dir`）、`set_brain_wiki_dir`（`.../brain/set-dir`）、`launch_brain_in_antigravity`（`.../brain/launch`，复用 `launch_antigravity_conversation` 支持 `ingest` / `brainstorm` / `lint` 三模式）；
-  - 路径白名单与防逃逸：仅放行 `SCHEMA.md`、`index.md`、`log.md`、`raw/*.md`（最深 2 层）与 `pages/**/*.md`（最深 3 层），经 `canonicalize` / `realpathSync` 断言位于知识库根目录内，禁止删除 3 个核心元数据文件；链接解析自动跳过代码块与行内代码，并统计反向引用（Backlinks）、断链与孤立页面。
+  - 路径白名单与防逃逸：仅放行 `SCHEMA.md`、`index.md`、`raw/*.md`（最深 2 层）与 `pages/**/*.md`（最深 3 层），经 `canonicalize` / `realpathSync` 断言位于知识库根目录内，禁止删除 2 个核心元数据文件（`SCHEMA.md`、`index.md`）；链接解析自动跳过代码块与行内代码，并统计反向引用（Backlinks）、断链与孤立页面。
 - **上下文漂移哨兵（`ContextDriftView.tsx` & `drift_log.rs` ↔ `drift_log.mjs`）**：
   - 在「心智治理」分组新增「上下文漂移」（`agent-mind-drift` / `?tab=drift`），读取插件 MCP 服务器 `a8-agent-mind-drift`（`report_inconsistency(category: "conflict" | "stale")`）静默落盘的 `%USERPROFILE%\.gemini\antigravity\plugin_data\a8-agent-mind\context_drift.jsonl`；
   - 对称提供 6 个 Tauri/HTTP 接口：`get_context_drift_overview`（`GET /api/agent-mind/drift/overview`）、`update_context_drift_status`（`.../drift/status`）、`delete_context_drift_item`（`.../drift/delete`）、`clear_resolved_context_drifts`（`.../drift/clear-resolved`）、`open_context_drift_dir`（`.../drift/open-dir`）、`fix_context_drift_in_antigravity`（`.../drift/fix`），支持筛选、来源摘录对比、原子状态流转与一键回 Antigravity 修复。

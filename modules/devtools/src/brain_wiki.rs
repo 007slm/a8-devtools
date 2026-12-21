@@ -63,13 +63,12 @@ pub struct BrainWikiOverviewDto {
 
 const DEFAULT_SCHEMA_MD: &str = r#"# A8 Brain · LLM Wiki 维护规范 (SCHEMA)
 
-> 本知识库遵循 **LLM Wiki** 分层架构：人类随时记录原始素材（`raw/`），由 Antigravity（`/a8-brain`）负责消化提炼、分类建链维护知识网络（`pages/`、`index.md`、`log.md`），并在头脑风暴时按索引低 Token 精准调取。
+> 本知识库是由四件套组成的 **LLM Wiki** 分层知识库：`SCHEMA.md`（维护规范）、`index.md`（导航索引，第一入口）、`raw/`（原始素材收件箱）、`pages/`（互链知识页）。人类随时记录原始素材（`raw/`），由 Antigravity（`/a8-brain`）负责消化提炼、分类建链维护知识网络（`pages/`、`index.md`），并在头脑风暴时按索引低 Token 精准调取。
 
 ## 1. 目录职责
 
 - `SCHEMA.md`：本规范文件（约定分类、Frontmatter、互链与冲突处理）。
 - `index.md`：全库按分类组织的导航索引（每条附一句话摘要），是 `/a8-brain` 检索的第一入口。
-- `log.md`：追加式操作日志（记录每次整理归档、体检与回写）。
 - `raw/`：原始素材收件箱（Twitter 帖子、文章摘录、随手记、链接）。整理后只更新 Frontmatter 中的 `status: ingested` 与 `ingested_at`，**保留原始正文不可变**。
 - `pages/`：Antigravity 维护的互链知识页（可扁平存放 `pages/<slug>.md` 或按一级目录存放）。
 
@@ -82,7 +81,7 @@ const DEFAULT_SCHEMA_MD: &str = r#"# A8 Brain · LLM Wiki 维护规范 (SCHEMA)
 
 1. 正文统一使用 `[[slug]]` 或 `[[slug|可读名]]` 建立条目双向链接；新建或更新页面时，同步在相关旧页面补齐自然交叉引用。
 2. 新旧观点出现冲突时，**严禁静默覆盖旧洞见**，应在条目内显式写出「适用条件分歧 / 观点演进」。
-3. 每次整理（Ingest）或体检（Lint）完成后，务必同步更新 `index.md` 并在 `log.md` 追加一条记录。
+3. 每次整理（Ingest）或体检（Lint）完成后，务必同步更新 `index.md`。
 "#;
 
 const DEFAULT_INDEX_MD: &str = r#"# A8 Brain · 知识大脑总索引
@@ -100,12 +99,6 @@ const DEFAULT_INDEX_MD: &str = r#"# A8 Brain · 知识大脑总索引
 ## 工具与效率
 
 ## 待分类
-"#;
-
-const DEFAULT_LOG_MD: &str = r#"# A8 Brain · 变更日志
-
-> 追加式记录知识库的整理归档（Ingest）、知识体检（Lint）与头脑风暴沉淀（Compound）。
-
 "#;
 
 fn now_unix_secs() -> u64 {
@@ -175,7 +168,6 @@ pub(crate) fn ensure_brain_wiki_scaffold(wiki_root: &Path) -> Result<(), String>
     let defaults = [
         ("SCHEMA.md", DEFAULT_SCHEMA_MD),
         ("index.md", DEFAULT_INDEX_MD),
-        ("log.md", DEFAULT_LOG_MD),
     ];
     for (name, content) in defaults {
         let target = wiki_root.join(name);
@@ -245,7 +237,7 @@ pub(crate) fn normalize_wiki_rel_path(raw: &str) -> Result<String, String> {
 
     let normalized = segments.join("/");
     let allowed = match segments.as_slice() {
-        [single] => matches!(*single, "SCHEMA.md" | "index.md" | "log.md"),
+        [single] => matches!(*single, "SCHEMA.md" | "index.md"),
         ["raw", ..] => segments.len() >= 2 && segments.len() <= 3,
         ["pages", ..] => segments.len() >= 2 && segments.len() <= 4,
         _ => false,
@@ -253,7 +245,7 @@ pub(crate) fn normalize_wiki_rel_path(raw: &str) -> Result<String, String> {
 
     if !allowed {
         return Err(format!(
-            "路径越出知识库白名单（仅允许 SCHEMA.md、index.md、log.md、raw/*.md 与 pages/**/*.md）: {}",
+            "路径越出知识库白名单（仅允许 SCHEMA.md、index.md、raw/*.md 与 pages/**/*.md）: {}",
             normalized
         ));
     }
@@ -731,7 +723,7 @@ pub(crate) fn scan_brain_wiki_overview(
 
     let mut items: Vec<(BrainWikiEntryDto, Vec<String>)> = Vec::new();
 
-    for meta_name in ["index.md", "log.md", "SCHEMA.md"] {
+    for meta_name in ["index.md", "SCHEMA.md"] {
         let p = wiki_root.join(meta_name);
         if p.is_file() {
             if let Some(entry) = build_entry_from_file(wiki_root, &p, "meta") {
@@ -1000,7 +992,7 @@ pub(crate) fn delete_wiki_file_in_dir(wiki_root: &Path, rel_path: &str) -> Resul
     ensure_brain_wiki_scaffold(wiki_root)?;
     let (normalized, target) = resolve_safe_wiki_path(wiki_root, rel_path, true)?;
     if !normalized.starts_with("raw/") && !normalized.starts_with("pages/") {
-        return Err("不允许删除知识库核心元数据文件（SCHEMA.md / index.md / log.md）".to_string());
+        return Err("不允许删除知识库核心元数据文件（SCHEMA.md / index.md）".to_string());
     }
     std::fs::remove_file(&target).map_err(|e| format!("删除知识库文件失败: {}", e))
 }
@@ -1051,7 +1043,7 @@ pub(crate) fn build_brain_launch_prompt(
                 (
                     format!("A8 Brain 整理素材 ({})", stem),
                     format!(
-                        "/a8-brain 请按整理归档模式（Mode 2 Ingest）处理知识库 `{}` 中的原始素材 `{}`：先读 `SCHEMA.md` 与 `index.md`，提炼核心观点与方法论，写入或合并到 `pages/` 并建立 `[[slug]]` 双向链接，同步更新 `index.md`、`log.md`，最后将该 raw 素材标记为 `status: ingested`（保留原始正文不变）。",
+                        "/a8-brain 请按整理归档模式（Mode 2 Ingest）处理知识库 `{}` 中的原始素材 `{}`：先读 `SCHEMA.md` 与 `index.md`，提炼核心观点与方法论，写入或合并到 `pages/` 并建立 `[[slug]]` 双向链接，同步更新 `index.md`，最后将该 raw 素材标记为 `status: ingested`（保留原始正文不变）。",
                         wiki_dir, rp
                     ),
                 )
@@ -1059,7 +1051,7 @@ pub(crate) fn build_brain_launch_prompt(
                 (
                     "A8 Brain 批量整理待归档素材".to_string(),
                     format!(
-                        "/a8-brain 请按整理归档模式（Mode 2 Ingest）扫描知识库 `{}` 下 `raw/` 目录中所有 `status: pending` 的待整理素材：先读 `SCHEMA.md` 与 `index.md`，逐篇消化提炼后写入或合并到 `pages/` 并建立 `[[slug]]` 双向链接，同步更新 `index.md`、`log.md` 并将已处理素材标记为 `status: ingested`。",
+                        "/a8-brain 请按整理归档模式（Mode 2 Ingest）扫描知识库 `{}` 下 `raw/` 目录中所有 `status: pending` 的待整理素材：先读 `SCHEMA.md` 与 `index.md`，逐篇消化提炼后写入或合并到 `pages/` 并建立 `[[slug]]` 双向链接，同步更新 `index.md` 并将已处理素材标记为 `status: ingested`。",
                         wiki_dir
                     ),
                 )
@@ -1215,7 +1207,6 @@ mod tests {
     fn test_normalize_wiki_rel_path_security() {
         assert_eq!(normalize_wiki_rel_path("index.md").unwrap(), "index.md");
         assert_eq!(normalize_wiki_rel_path("SCHEMA.md").unwrap(), "SCHEMA.md");
-        assert_eq!(normalize_wiki_rel_path("log.md").unwrap(), "log.md");
         assert_eq!(
             normalize_wiki_rel_path(r"pages\agents\subagent.md").unwrap(),
             "pages/agents/subagent.md"
@@ -1231,6 +1222,10 @@ mod tests {
         assert!(normalize_wiki_rel_path("pages/evil.exe").is_err());
         assert!(normalize_wiki_rel_path("other/file.md").is_err());
         assert!(normalize_wiki_rel_path("pages/.hidden.md").is_err());
+
+        let log_err = normalize_wiki_rel_path("log.md").unwrap_err();
+        assert!(log_err.contains("仅允许 SCHEMA.md、index.md、raw/*.md 与 pages/**/*.md"));
+        assert!(!log_err.contains("index.md、log.md"));
     }
 
     #[test]
@@ -1330,16 +1325,52 @@ mod tests {
         let wiki = tmp.0.join("wiki");
         ensure_brain_wiki_scaffold(&wiki).unwrap();
 
-        assert!(delete_wiki_file_in_dir(&wiki, "index.md").is_err());
-        assert!(delete_wiki_file_in_dir(&wiki, "SCHEMA.md").is_err());
+        assert!(wiki.join("SCHEMA.md").is_file());
+        assert!(wiki.join("index.md").is_file());
+        assert!(wiki.join("raw").is_dir());
+        assert!(wiki.join("pages").is_dir());
+        assert!(!wiki.join("log.md").exists());
+
+        let index_err = delete_wiki_file_in_dir(&wiki, "index.md").unwrap_err();
+        assert_eq!(index_err, "不允许删除知识库核心元数据文件（SCHEMA.md / index.md）");
+        let schema_err = delete_wiki_file_in_dir(&wiki, "SCHEMA.md").unwrap_err();
+        assert_eq!(schema_err, "不允许删除知识库核心元数据文件（SCHEMA.md / index.md）");
         assert!(delete_wiki_file_in_dir(&wiki, "log.md").is_err());
 
         let n1 = create_raw_note_in_dir(&wiki, "同名笔记", None, &[], "内容 1").unwrap();
         let n2 = create_raw_note_in_dir(&wiki, "同名笔记", None, &[], "内容 2").unwrap();
         assert_ne!(n1.rel_path, n2.rel_path);
 
+        save_wiki_file_in_dir(&wiki, "pages/temp-note.md", "# 临时条目\n").unwrap();
+        let ov = scan_brain_wiki_overview(&wiki, &wiki, false).unwrap();
+        let meta_paths: Vec<String> = ov.meta_files.iter().map(|m| m.rel_path.clone()).collect();
+        assert_eq!(meta_paths, vec!["index.md".to_string(), "SCHEMA.md".to_string()]);
+
         delete_wiki_file_in_dir(&wiki, &n1.rel_path).unwrap();
         assert!(read_wiki_file_in_dir(&wiki, &n1.rel_path).is_err());
+        delete_wiki_file_in_dir(&wiki, "pages/temp-note.md").unwrap();
+        assert!(read_wiki_file_in_dir(&wiki, "pages/temp-note.md").is_err());
+    }
+
+    #[test]
+    fn test_default_schema_and_launch_prompts_drop_log_md() {
+        assert!(!DEFAULT_SCHEMA_MD.contains("log.md"));
+        for marker in ["四件套", "SCHEMA.md", "index.md", "raw/", "pages/"] {
+            assert!(DEFAULT_SCHEMA_MD.contains(marker), "SCHEMA 缺少要素: {}", marker);
+        }
+        assert!(DEFAULT_SCHEMA_MD.contains("务必同步更新 `index.md`。"));
+
+        let (_, single) =
+            build_brain_launch_prompt("/tmp/wiki", "ingest", Some("raw/20261122-note.md"), None);
+        assert!(single.contains("同步更新 `index.md`，最后将该 raw 素材标记为 `status: ingested`"));
+        let (_, batch) = build_brain_launch_prompt("/tmp/wiki", "ingest", None, None);
+        assert!(batch.contains("同步更新 `index.md` 并将已处理素材标记为 `status: ingested`"));
+        let (_, lint) = build_brain_launch_prompt("/tmp/wiki", "lint", None, None);
+        let (_, brainstorm) =
+            build_brain_launch_prompt("/tmp/wiki", "brainstorm", None, Some("主题"));
+        for prompt in [&single, &batch, &lint, &brainstorm] {
+            assert!(!prompt.contains("log.md"));
+        }
     }
 
     #[test]
