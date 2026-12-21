@@ -23,7 +23,7 @@
 - **共享任务板（DSH 原生）**：`team_task_create` / `team_task_get` / `team_task_update` / `team_task_list`；任务带验收标准、写作用域和 `blocked_by` 依赖，是 Lead 和 worker 之间唯一的交接面。
 - **子代理与消息（DSH 原生）**：`subagent` / `subagent_fork` 启动 worker，`send_message` / `list_agents` / `interrupt_agent` 负责沟通、查看成员与停止跑偏成员；worker 自包含任务 ID、角色、写入范围和验收证据，完成后更新共享任务。
 - **目标模式（DSH 原生）**：由 Lead 判断任务足够复杂后显式调用 `get_goal` / `create_goal` 创建目标，不是 runtime 自动创建；worker 完成后 Goal Round 自动叫醒 Lead 对照目标和真实证据。
-- **自动开关 Team 与看门狗（插件 runtime）**：`a8-swarm-runtime` 只对 `a8-swarm` 根会话开启 Team，并在切离 preset 时关闭；`SwarmWatchdog` 监测该根下的 subagent 活动，停滞或超时后调用原生 `interrupt`。`SwarmScheduler` 调度巡检也由该 runtime 提供（详见下文“团队保护与边界”），只提醒，不自动创建任务或启动 worker。
+- **自动开关 Team 与看门狗（插件 runtime）**：`a8-swarm-runtime` 只对 `a8-swarm` 根会话开启 Team，并在切离 preset 时关闭；`SwarmWatchdog` 监测该根下的 subagent 活动，停滞或超时后调用原生 `interrupt`。`SwarmScheduler` 调度巡检与看门狗并列常驻在同一 runtime，共用 `tickMs` 与同一份容量计数，不依赖 Goal（详见下文“团队保护与边界”），只提醒，不自动创建任务或启动 worker。
 
 ### 它适合什么任务
 
@@ -40,7 +40,7 @@
 1. **判断轻量派单还是团队通道**：普通问答、讨论、只读调查和单点低风险小修走轻量派单（Lead 派 1 个 worker，小修可 1–2 个），不建 Team 任务板；只有确实存在多个可并行的独立交付物，或中高风险/多模块变更需要并行时，才建 Team 任务板。走团队时 Lead 再拆出独立工作流、串行依赖和互斥写入范围，写清目标、验收标准、写作用域和 `blocked_by`。
 2. **判断是否进入目标模式**：只有任务本身长期、多阶段、预计需要跨多个自动 Goal Round 或无人值守阶段验收时，才用 `get_goal` 查看并用 `create_goal` 创建目标；目标写用户可验收的完成目标、范围和验收标准。不要因为“有 2 个 worker”“用了 Team”就创建 goal；普通问答、普通并行任务和一轮能验收的团队任务不创建 goal。
 3. **派工**：所有通道 Lead 都不领取实现/研究任务。轻量派单由 Lead 派 1 个只读/实现 worker（小修可到 2 个）并等待审查，brief 写明“快速收口、只做必要阅读、不扩成研究报告”；团队通道按独立交付物派实现者，只有中高风险/需要独立复现时才同时派出独立验证者（涉及契约/权限时再派文档同步、只读风险审查），不要默认全配。验证者可以按 `blocked_by` 等实现产物，但测试计划、隔离环境和复现准备应尽早开始。
-4. **运行与守护**：Lead 用任务板、`list_agents`、`send_message` 协调，必要时用 `interrupt_agent` 停止跑偏成员；看门狗独立处理停滞和超时，失败时有界重试并留下失败状态。若 active goal 下活跃 worker 持续低于并行目标，runtime 的调度巡检会向 Lead 下一步注入提醒、要求检查任务板并补位；它只提醒，不自动创建任务或启动 worker。
+4. **运行与守护**：Lead 用任务板、`list_agents`、`send_message` 协调，必要时用 `interrupt_agent` 停止跑偏成员；看门狗独立处理停滞和超时，失败时有界重试并留下失败状态。只要运行中的蜂群根会话里活跃 worker 持续低于并行目标（无论有没有 Goal），runtime 的调度巡检都会向 Lead 注入提醒，要求先判断能否再拆、给出并行决策或写明不可拆的具体理由；它只提醒，不自动创建任务或启动 worker，也不扩展到 Standard 会话。
 5. **Goal Round 自动复盘**：worker 结束后，根 Agent 空闲时 DSH 自动推进下一轮 Goal Round。Lead 用 `get_goal` 和 `team_task_list` 对照 objective、验收标准和真实测试证据；未达标就继续派任务/worker，不把“做完一轮”当成“完成需求”。
 6. **收尾**：团队任务只有必需任务为 completed 且证据可复核，Lead 才做最终验收、提交并给用户最终答复；中高风险任务的独立验证证据必须通过，低风险小修由实现者自测 + Lead 最终复核。`update_goal complete` 只在目标验收通过后调用；同一阻塞持续达到工具要求的连续轮数（默认 3 轮）才标记 blocked 并写明具体原因。目标模式不替代 Team 任务板。
 
@@ -56,10 +56,10 @@
 - `tool-subagent` 与 `tool-subagent-fork` 的 `maxDepth` 为 `1`，worker 不能再嵌套团队。
 - `tool-subagent-control` 开启 `interrupt`；预设不包含 `workflow-ptc` / `tool-workflow`，避免绕过 Team 任务板的第二套并发编排。
 - 看门狗默认 10 分钟无活动或 30 分钟总时限触发中断；`a8-swarm` 根会话的 Team 模式由 runtime 自动开启，切离 preset 时关闭并收敛异步竞态。
-- 调度巡检只对 active 且 armed 的 goal、running 的根会话生效：活跃 worker 持续 2 分钟低于并行目标（默认 4，且不超过容量上限）时，向 Lead 下一步注入一条非人类消息，同一根 10 分钟内最多一次；可见运行数/容量与任务板计数。连续多次欠饱和会递增提醒次数并升级措辞：不得只用“剩下的是串行工作”跳过，必须列出具体任务 ID、`blocked_by`/独占写资源或剩余独立工作。它不会自动创建任务、启动 worker 或强制扩编；真实串行依赖/独占共享环境必须给出上述证据。
+- 调度巡检与停滞看门狗并列常驻在同一 `a8-swarm-runtime`，共用 `tickMs`（默认 15 秒）与同一份子代理容量计数，不另起第二套轮询；看门狗继续按心跳和总时限中断，巡检只提醒。巡检对所有 live 且 `running` 的 `a8-swarm` 根会话生效，不再要求 Goal 存在或处于 active/armed，也不扩展到 Standard 会话。并行目标为 `min(minActiveWorkers, capacity.limit)`（`minActiveWorkers` 默认 4）；活跃 worker 持续低于目标达到 `underuseMs`（默认 120000 毫秒）后，向 Lead 注入一条非人类提醒，内容含运行数/容量、低于目标的持续时长、任务板 in_progress/ready pending/completed 计数与“本轮欠饱和的第 N 次提醒”。此后每 `nudgeCooldownMs`（默认 180000 毫秒，即 3 分钟）可重复提醒，措辞随次数分三档：第 1 次要求先判断当前工作是否真的不能拆分，逐项找出还能并行的独立工作流（现场诊断、数据修复、独立验证、文档等），能拆就立刻派工或补位，确不可拆要写明具体 `blocked_by`、独占写资源或真实串行依赖，不为凑人数硬拆；第 2 次指出“并行度未恢复”，禁止把上述工作全压在单个 worker 上，也禁止 Lead 接管 worker 的实现工作；第 3 次起为“并行度持续欠饱和”，要求下一条回复先给出并行决策再继续其他工作。恢复达标、根不再 running、被清理或切离 preset 时清零起始时间、冷却与次数，恢复后重新累计满 `underuseMs` 并从第 1 次重新计；提醒成功注入后才推进次数与冷却，注入失败不消耗次数并在下一 tick 重试。它只注入提醒，不自动创建任务、不启动或停止 worker、不改变 Team 模式，也不强制扩编；确不可拆时 Lead 给出具体理由即可。轻量派单不建 Team 板，但若在运行中的蜂群根里持续欠饱和也会收到同样提醒，确不可拆写明具体理由即可。真实多会话中 DSH 如何渲染/唤醒该提醒与 Lead 的实际响应尚未验证。
 - 目标模式的复杂度判断是 Lead 的语义判断，不是 runtime 硬门禁；DSH 也没有独立评估器，因此可能误判简单或长期任务。创建条件已写进 persona，锚定“是否长期多阶段/需要多轮自动续行”，不再以 worker 数量或“用了 Team”作为依据。
 - `max_goal_rounds` 据当前文档口径缺省为 256（以所用 DSH 版本为准），是自动续行上限，不是 token/时间预算；需要严格预算时应在创建 goal 时显式设置或在 DSH 层另加策略。
-- Lead 的“轻量派单 / 团队通道 / 永不做主线工作”判断、独立验证按需、Goal 只给长期任务的约束目前是 persona 提示词纪律，调度巡检升级也只是提醒，不是工具层强制；若真实会话仍出现普通问题被扩成 Deep Research 或 Lead 自己干活，优先检查 worker 派单 brief 与 Goal 门槛，而不是再加 worker 数或强制对抗验证。
+- Lead 的“轻量派单 / 团队通道 / 永不做主线工作”判断、独立验证按需、Goal 只给长期任务的约束目前是 persona 提示词纪律，调度巡检升级也只是提醒，不是工具层强制；巡检可能出现在确属串行或轻量的小任务上，只要 Lead 写明具体不可拆理由即可，不算违规。若真实会话仍出现普通问题被扩成 Deep Research 或 Lead 自己干活，优先检查 worker 派单 brief 与 Goal 门槛，而不是再加 worker 数或强制对抗验证。
 
 更细的安装、验证与故障边界见 [DSH 详细说明](dsh/docs/DETAIL.md)。
 
@@ -106,8 +106,8 @@ a8-agent-mind/
 │   ├── mind-rules.md           # 【全局核心】通用架构红线（含显式状态机）、标准工程目录、AI 自主终审与地图治理总则
 │   └── TOKENS.md               # 上下文节流 5 条核心原则
 └── dsh/                        # DSH 双宿主适配层（技能根、常驻规则、仅 DSH 蜂群模式）
-    ├── cordis.patch.yml        # a8-swarm Agent preset + a8-swarm-runtime 看门狗行
-    └── swarm-runtime.js        # 自动开启 Team 模式 + 常驻看门狗
+    ├── cordis.patch.yml        # a8-swarm Agent preset + a8-swarm-runtime 运行时行
+    └── swarm-runtime.js        # 自动开关 Team + 常驻看门狗与调度巡检
 ```
 
 ---

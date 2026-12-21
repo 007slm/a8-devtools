@@ -116,7 +116,11 @@ test('normalizes the runtime config', () => {
   assert.equal(config.stallMs, 600_000)
   assert.equal(config.minActiveWorkers, 4)
   assert.equal(config.underuseMs, 120_000)
-  assert.equal(config.nudgeCooldownMs, 600_000)
+  assert.equal(config.nudgeCooldownMs, 180_000)
+  const custom = normalizeRuntimeConfig({ minActiveWorkers: 2, underuseMs: 30_000, nudgeCooldownMs: 45_000 })
+  assert.equal(custom.minActiveWorkers, 2)
+  assert.equal(custom.underuseMs, 30_000)
+  assert.equal(custom.nudgeCooldownMs, 45_000)
   assert.throws(() => normalizeRuntimeConfig({ tickMs: 0 }), /tickMs/u)
   assert.throws(() => normalizeRuntimeConfig({ presetId: '' }), /presetId/u)
   assert.throws(() => normalizeRuntimeConfig({ minActiveWorkers: 0 }), /minActiveWorkers/u)
@@ -366,33 +370,57 @@ test('watchdog retries failed interrupts with backoff and stops in failed state'
   assert.match(errors.join('\n'), /failed to interrupt child-1 after 3 attempts/u)
 })
 
-function createSchedulerHarness({ running = 0, limit = 18, goal = undefined, tasks = [] } = {}) {
+function createSchedulerHarness({
+  running = 0,
+  limit = 18,
+  rootStatus = 'running',
+  tasks = [],
+  goal = undefined,
+  config = {},
+} = {}) {
   let now = 1_000
+  let failInject = false
   const injected = []
+  const errors = []
+  const goalReads = []
   const root = {
     id: 'root',
-    status: 'running',
+    status: rootStatus,
     inject(message) {
+      if (failInject) {
+        failInject = false
+        throw new Error('inbox unavailable')
+      }
       injected.push(message)
     },
   }
-  const state = { running, goal, tasks }
+  const state = { running, tasks, goal }
   const ctx = {
     agents: { get: id => (id === root.id ? root : undefined) },
-    goals: { get: () => state.goal },
+    goals: {
+      get(agent) {
+        goalReads.push(agent)
+        return state.goal
+      },
+    },
     subagents: { capacityOf: () => ({ running: state.running, limit }) },
     agentTeams: { listTasks: () => state.tasks },
-    logger: { warn() {}, error() {} },
-  }
-  const config = {
-    minActiveWorkers: 4,
-    underuseMs: 1_000,
-    nudgeCooldownMs: 5_000,
-    tickMs: 1_000,
+    logger: {
+      warn() {},
+      error(...args) {
+        errors.push(args.map(String).join(' '))
+      },
+    },
   }
   const scheduler = new SwarmScheduler({
     ctx,
-    config,
+    config: {
+      minActiveWorkers: 4,
+      underuseMs: 120_000,
+      nudgeCooldownMs: 180_000,
+      tickMs: 15_000,
+      ...config,
+    },
     roots: new Map([[root.id, root]]),
     now: () => now,
     logger: ctx.logger,
@@ -402,6 +430,11 @@ function createSchedulerHarness({ running = 0, limit = 18, goal = undefined, tas
     root,
     state,
     injected,
+    errors,
+    goalReads,
+    failNextInject() {
+      failInject = true
+    },
     get now() {
       return now
     },
@@ -411,10 +444,14 @@ function createSchedulerHarness({ running = 0, limit = 18, goal = undefined, tas
   }
 }
 
-test('scheduler nudges after sustained underuse and respects cooldown', () => {
+function checkAfter(harness, deltaMs) {
+  harness.now += deltaMs
+  harness.scheduler.check(harness.now)
+}
+
+test('scheduler nudges without a goal after sustained underuse and repeats every three minutes with tiered wording', () => {
   const harness = createSchedulerHarness({
     running: 3,
-    goal: { phase: 'active', activation: 'armed', objective: '复杂场景驱动加速能力提升' },
     tasks: [
       { status: 'in_progress', ready: false },
       { status: 'pending', ready: true },
@@ -422,55 +459,210 @@ test('scheduler nudges after sustained underuse and respects cooldown', () => {
     ],
   })
   harness.scheduler.check(harness.now)
-  harness.now += 999
-  harness.scheduler.check(harness.now)
+  checkAfter(harness, 119_999)
   assert.equal(harness.injected.length, 0)
 
-  harness.now += 1
-  harness.scheduler.check(harness.now)
+  checkAfter(harness, 1)
   assert.equal(harness.injected.length, 1)
-  const message = harness.injected[0]
-  assert.equal(message.role, 'user')
-  assert.equal(message.source.kind, 'a8-swarm-scheduler')
-  assert.match(message.content[0].text, /运行中 worker 3\/18/u)
-  assert.match(message.content[0].text, /ready pending 1/u)
-  assert.match(message.content[0].text, /in_progress 1/u)
-  assert.match(message.content[0].text, /completed 1/u)
-  assert.match(message.content[0].text, /看门狗或纯监督成员不算交付并行度/u)
-  assert.match(message.content[0].text, /第 1 次提醒/u)
-  assert.doesNotMatch(message.content[0].text, /连续多次欠饱和提醒/u)
+  const first = harness.injected[0]
+  assert.equal(first.role, 'user')
+  assert.equal(first.source.kind, 'a8-swarm-scheduler')
+  const firstText = first.content[0].text
+  assert.match(firstText, /当前运行中 worker 3\/18/u)
+  assert.match(firstText, /并行目标 4 约 120 秒/u)
+  assert.match(firstText, /in_progress 1.*ready pending 1.*completed 1/u)
+  assert.match(firstText, /第 1 次提醒/u)
+  assert.match(firstText, /当前工作是否真的不能拆分/u)
+  assert.match(firstText, /现场诊断、数据修复、独立验证、文档/u)
+  assert.match(firstText, /能拆就立刻派工或补位/u)
+  assert.match(firstText, /具体 blocked_by、独占写资源或真实串行依赖/u)
+  assert.doesNotMatch(firstText, /并行度未恢复/u)
+  assert.doesNotMatch(firstText, /下一条回复必须先给出并行决策/u)
 
-  harness.now += 1_000
-  harness.scheduler.check(harness.now)
+  checkAfter(harness, 179_999)
   assert.equal(harness.injected.length, 1)
-  harness.now += 4_000
-  harness.scheduler.check(harness.now)
+  checkAfter(harness, 1)
   assert.equal(harness.injected.length, 2)
-  assert.match(harness.injected[1].content[0].text, /第 2 次提醒/u)
-  assert.match(harness.injected[1].content[0].text, /不要再只用/u)
+  const secondText = harness.injected[1].content[0].text
+  assert.match(secondText, /第 2 次提醒/u)
+  assert.match(secondText, /并行目标 4 约 300 秒/u)
+  assert.match(secondText, /并行度未恢复/u)
+  assert.match(secondText, /禁止把现场诊断、数据修复、独立验证、文档等工作全压在单个 worker 上/u)
+  assert.match(secondText, /禁止 Lead 接管 worker 的实现工作/u)
+  assert.doesNotMatch(secondText, /下一条回复必须先给出并行决策/u)
+
+  checkAfter(harness, 180_000)
+  assert.equal(harness.injected.length, 3)
+  const thirdText = harness.injected[2].content[0].text
+  assert.match(thirdText, /第 3 次提醒/u)
+  assert.match(thirdText, /并行度持续欠饱和/u)
+  assert.match(thirdText, /下一条回复必须先给出并行决策，再继续其他工作/u)
+  assert.match(thirdText, /禁止 Lead 接管 worker 的实现工作/u)
+
+  checkAfter(harness, 180_000)
+  assert.equal(harness.injected.length, 4)
+  const fourthText = harness.injected[3].content[0].text
+  assert.match(fourthText, /第 4 次提醒/u)
+  assert.match(fourthText, /下一条回复必须先给出并行决策，再继续其他工作/u)
+  assert.equal(harness.goalReads.length, 0)
 })
 
-test('scheduler stays silent when goal is not active-armed, root is idle, or utilization recovers', () => {
+test('scheduler nudges running swarm roots with zero or one worker and without any goal', () => {
+  for (const running of [0, 1]) {
+    const harness = createSchedulerHarness({ running })
+    harness.scheduler.check(harness.now)
+    checkAfter(harness, 120_000)
+    assert.equal(harness.injected.length, 1)
+    assert.match(
+      harness.injected[0].content[0].text,
+      running === 0 ? /当前运行中 worker 0\/18/u : /当前运行中 worker 1\/18/u,
+    )
+    assert.equal(harness.goalReads.length, 0)
+  }
+})
+
+test('scheduler ignores goal state without blocking or resetting reminders', () => {
   const harness = createSchedulerHarness({
-    running: 0,
-    goal: { phase: 'complete', activation: 'disarmed', objective: '已完成目标' },
+    running: 1,
+    goal: { phase: 'active', activation: 'armed', objective: '长期目标' },
   })
   harness.scheduler.check(harness.now)
-  harness.now += 2_000
-  harness.scheduler.check(harness.now)
-  assert.equal(harness.injected.length, 0)
+  checkAfter(harness, 120_000)
+  assert.equal(harness.injected.length, 1)
+  assert.match(harness.injected[0].content[0].text, /第 1 次提醒/u)
 
-  harness.state.goal = { phase: 'active', activation: 'armed', objective: '活跃目标' }
-  harness.root.status = 'idle'
-  harness.scheduler.check(harness.now)
-  harness.now += 2_000
-  harness.scheduler.check(harness.now)
-  assert.equal(harness.injected.length, 0)
+  harness.state.goal = { phase: 'complete', activation: 'disarmed', objective: '长期目标' }
+  checkAfter(harness, 1)
+  assert.equal(harness.injected.length, 1)
+  checkAfter(harness, 179_999)
+  assert.equal(harness.injected.length, 2)
+  assert.match(harness.injected[1].content[0].text, /第 2 次提醒/u)
 
-  harness.root.status = 'running'
+  harness.state.goal = { phase: 'blocked', activation: 'disarmed', objective: '长期目标' }
+  checkAfter(harness, 180_000)
+  assert.equal(harness.injected.length, 3)
+  assert.match(harness.injected[2].content[0].text, /第 3 次提醒/u)
+
+  harness.state.goal = undefined
+  checkAfter(harness, 180_000)
+  assert.equal(harness.injected.length, 4)
+  assert.match(harness.injected[3].content[0].text, /下一条回复必须先给出并行决策/u)
+  assert.equal(harness.goalReads.length, 0)
+})
+
+test('scheduler scales the target down to the capacity limit and honors configured thresholds', () => {
+  const capped = createSchedulerHarness({ running: 2, limit: 3 })
+  capped.scheduler.check(capped.now)
+  checkAfter(capped, 120_000)
+  assert.equal(capped.injected.length, 1)
+  assert.match(capped.injected[0].content[0].text, /当前运行中 worker 2\/3/u)
+  assert.match(capped.injected[0].content[0].text, /并行目标 3 约 120 秒/u)
+
+  const satisfied = createSchedulerHarness({ running: 3, limit: 3 })
+  satisfied.scheduler.check(satisfied.now)
+  checkAfter(satisfied, 500_000)
+  assert.equal(satisfied.injected.length, 0)
+
+  const configured = createSchedulerHarness({
+    running: 1,
+    config: { minActiveWorkers: 2, underuseMs: 30_000, nudgeCooldownMs: 45_000 },
+  })
+  configured.scheduler.check(configured.now)
+  checkAfter(configured, 29_999)
+  assert.equal(configured.injected.length, 0)
+  checkAfter(configured, 1)
+  assert.equal(configured.injected.length, 1)
+  assert.match(configured.injected[0].content[0].text, /当前运行中 worker 1\/18/u)
+  assert.match(configured.injected[0].content[0].text, /并行目标 2 约 30 秒/u)
+  checkAfter(configured, 44_999)
+  assert.equal(configured.injected.length, 1)
+  checkAfter(configured, 1)
+  assert.equal(configured.injected.length, 2)
+  assert.match(configured.injected[1].content[0].text, /并行目标 2 约 75 秒/u)
+  assert.match(configured.injected[1].content[0].text, /第 2 次提醒/u)
+})
+
+test('scheduler resets reminder count after reaching the target and starts a fresh episode', () => {
+  const harness = createSchedulerHarness({ running: 1 })
+  harness.scheduler.check(harness.now)
+  checkAfter(harness, 120_000)
+  checkAfter(harness, 180_000)
+  assert.equal(harness.injected.length, 2)
+  assert.match(harness.injected[1].content[0].text, /第 2 次提醒/u)
+
   harness.state.running = 4
   harness.scheduler.check(harness.now)
-  harness.now += 2_000
+  harness.state.running = 1
   harness.scheduler.check(harness.now)
-  assert.equal(harness.injected.length, 0)
+  checkAfter(harness, 119_999)
+  assert.equal(harness.injected.length, 2)
+  checkAfter(harness, 1)
+  assert.equal(harness.injected.length, 3)
+  const text = harness.injected[2].content[0].text
+  assert.match(text, /第 1 次提醒/u)
+  assert.match(text, /约 120 秒/u)
+  assert.doesNotMatch(text, /并行度未恢复|并行度持续欠饱和/u)
+})
+
+test('scheduler clears patrol state when root becomes idle without stale reminders after resume', () => {
+  const harness = createSchedulerHarness({ running: 1 })
+  harness.scheduler.check(harness.now)
+  checkAfter(harness, 120_000)
+  checkAfter(harness, 180_000)
+  assert.equal(harness.injected.length, 2)
+
+  harness.root.status = 'idle'
+  harness.scheduler.check(harness.now)
+  checkAfter(harness, 500_000)
+  checkAfter(harness, 500_000)
+  assert.equal(harness.injected.length, 2)
+
+  harness.root.status = 'running'
+  harness.scheduler.check(harness.now)
+  checkAfter(harness, 119_999)
+  assert.equal(harness.injected.length, 2)
+  checkAfter(harness, 1)
+  assert.equal(harness.injected.length, 3)
+  const text = harness.injected[2].content[0].text
+  assert.match(text, /第 1 次提醒/u)
+  assert.match(text, /约 120 秒/u)
+  assert.doesNotMatch(text, /并行度未恢复|并行度持续欠饱和/u)
+})
+
+test('scheduler forget clears reminder history and cooldown for a removed root', () => {
+  const harness = createSchedulerHarness({ running: 1 })
+  harness.scheduler.check(harness.now)
+  checkAfter(harness, 120_000)
+  assert.equal(harness.injected.length, 1)
+
+  harness.scheduler.forget(harness.root.id)
+  harness.scheduler.check(harness.now)
+  assert.equal(harness.injected.length, 1)
+  checkAfter(harness, 120_000)
+  assert.equal(harness.injected.length, 2)
+  assert.match(harness.injected[1].content[0].text, /第 1 次提醒/u)
+})
+
+test('scheduler keeps reminder state when inject throws and retries without consuming a count', () => {
+  const harness = createSchedulerHarness({ running: 1 })
+  harness.scheduler.check(harness.now)
+  checkAfter(harness, 120_000)
+  assert.equal(harness.injected.length, 1)
+
+  harness.now += 180_000
+  harness.failNextInject()
+  harness.scheduler.check(harness.now)
+  assert.equal(harness.injected.length, 1)
+  assert.equal(harness.errors.length, 1)
+  assert.match(harness.errors[0], /scheduler check failed for root: inbox unavailable/u)
+
+  checkAfter(harness, 15_000)
+  assert.equal(harness.injected.length, 2)
+  assert.match(harness.injected[1].content[0].text, /第 2 次提醒/u)
+  assert.match(harness.injected[1].content[0].text, /约 315 秒/u)
+  checkAfter(harness, 179_999)
+  assert.equal(harness.injected.length, 2)
+  checkAfter(harness, 1)
+  assert.equal(harness.injected.length, 3)
+  assert.match(harness.injected[2].content[0].text, /第 3 次提醒/u)
 })

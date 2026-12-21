@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 
 export const name = 'a8-swarm-runtime'
-export const inject = ['agents', 'agentPresets', 'agentTeams', 'goals', 'subagents']
+export const inject = ['agents', 'agentPresets', 'agentTeams', 'subagents']
 
 const DEFAULTS = Object.freeze({
   presetId: 'a8-swarm',
@@ -10,7 +10,7 @@ const DEFAULTS = Object.freeze({
   tickMs: 15_000,
   minActiveWorkers: 4,
   underuseMs: 120_000,
-  nudgeCooldownMs: 600_000,
+  nudgeCooldownMs: 180_000,
 })
 
 const MAX_INTERRUPT_ATTEMPTS = 3
@@ -177,20 +177,13 @@ export class SwarmScheduler {
 
   checkRoot(root, now) {
     if (root.status !== 'running') {
-      this.lowSince.delete(root.id)
-      return
-    }
-    const goal = this.ctx.goals.get(root)
-    if (goal === undefined || goal.phase !== 'active' || goal.activation !== 'armed') {
-      this.lowSince.delete(root.id)
-      this.reminders.delete(root.id)
+      this.forget(root.id)
       return
     }
     const capacity = this.ctx.subagents.capacityOf(root)
     const target = Math.min(this.config.minActiveWorkers, capacity.limit)
     if (capacity.running >= target) {
-      this.lowSince.delete(root.id)
-      this.reminders.delete(root.id)
+      this.forget(root.id)
       return
     }
     const since = this.lowSince.get(root.id)
@@ -205,29 +198,31 @@ export class SwarmScheduler {
     const pendingReady = tasks.filter(task => task.status === 'pending' && task.ready).length
     const inProgress = tasks.filter(task => task.status === 'in_progress').length
     const completed = tasks.filter(task => task.status === 'completed').length
-    const objective = goal.objective.length > 80 ? `${goal.objective.slice(0, 80)}…` : goal.objective
     const seconds = Math.max(1, Math.round((now - since) / 1000))
     const count = (this.reminders.get(root.id) ?? 0) + 1
-    this.reminders.set(root.id, count)
-    const exception = count > 1
-      ? '这已是同一目标下连续多次欠饱和提醒。不要再只用“剩下的是串行工作”一句跳过：如果仍不补位，必须在下一步列出具体任务 ID、blocked_by 依赖或独占写资源，并说明为什么独立验证/文档/风险审查不能并行；给不出证据就立即创建并分派至少一个独立验证、文档或风险审查任务。'
-      : '若确实只剩串行依赖或独占共享环境必须等待，在下一步列出具体任务 ID、blocked_by/独占资源理由，不能只笼统说“串行”。'
+    let guidance
+    if (count === 1) {
+      guidance = '请先判断：当前工作是否真的不能拆分？逐项找出还能并行的独立工作流（如现场诊断、数据修复、独立验证、文档等）；能拆就立刻派工或补位，用 team_task_create 建任务并用 send_message 激活已有 inactive 专家；确不可拆时，在下一步写明具体 blocked_by、独占写资源或真实串行依赖，不为凑人数硬拆。'
+    } else if (count === 2) {
+      guidance = '并行度未恢复：禁止把现场诊断、数据修复、独立验证、文档等工作全压在单个 worker 上，也禁止 Lead 接管 worker 的实现工作。仍有可拆的独立工作流就立刻派工或补位；确不可拆时，写明具体 blocked_by、独占写资源或真实串行依赖，不为凑人数硬拆。'
+    } else {
+      guidance = '并行度持续欠饱和：下一条回复必须先给出并行决策，再继续其他工作。明确哪些独立工作流能立刻派工或补位，或逐项写明不可拆的具体 blocked_by、独占写资源或真实串行依赖；禁止把现场诊断、数据修复、独立验证、文档等工作全压在单个 worker 上，也禁止 Lead 接管 worker 的实现工作，不为凑人数硬拆。'
+    }
     const text = [
       '【A8 蜂群调度巡检】',
-      `目标「${objective}」处于 active；当前运行中 worker ${capacity.running}/${capacity.limit}，已持续低于并行目标 ${target} 约 ${seconds} 秒。`,
+      `当前运行中 worker ${capacity.running}/${capacity.limit}，已持续低于并行目标 ${target} 约 ${seconds} 秒。`,
       `任务板：in_progress ${inProgress}，ready pending ${pendingReady}，completed ${completed}；这是本轮欠饱和的第 ${count} 次提醒。`,
-      '请立即用 team_task_list 复核：若还有独立且写作用域不冲突的工作流，马上创建或分派任务，并用 send_message 激活已有 inactive 专家补位；实现任务必须配独立验证任务，worker 完成后立即补下一批，不要只做汇总、转述或在主线包办。',
-      '运行中计数包含所有活跃 subagent；看门狗或纯监督成员不算交付并行度，请按实际交付工作流判断是否还缺实现、独立验证、文档或风险审查。',
-      exception,
+      '运行中计数包含所有活跃 subagent；看门狗或纯监督成员不算交付并行度，请按实际交付工作流判断还缺哪些实现、独立验证、文档或风险审查。',
+      guidance,
     ].join('')
-    this.nextNudgeAt.set(root.id, now + this.config.nudgeCooldownMs)
-    this.lowSince.set(root.id, now)
     root.inject({
       id: randomUUID(),
       role: 'user',
       content: [{ type: 'text', text }],
       source: { kind: 'a8-swarm-scheduler' },
     })
+    this.reminders.set(root.id, count)
+    this.nextNudgeAt.set(root.id, now + this.config.nudgeCooldownMs)
     this.logger?.warn?.(`[a8-swarm] scheduler reminder sent to ${root.id}: running ${capacity.running}/${capacity.limit}, target ${target}`)
   }
 }

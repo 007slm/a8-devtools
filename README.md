@@ -197,7 +197,7 @@ bundle 未发布到 npm 或插件市场，也不能只拷走 `dsh/` 单独分发
 | 独立 preset | DSH 原生 `agent-preset` + 插件 persona | 注册 `a8-swarm`：Lead persona + Standard 工具集；不含 `workflow-ptc` / `tool-workflow`，没有绕过 Team 任务板的第二套并发编排。 |
 | 自动开关 Team | `a8-swarm-runtime` 插件 runtime | 识别 `a8-swarm` 根会话后自动开启 Team，切离 preset 时关闭并清理状态；不改其他 Standard 会话已有的 Team 状态。首轮工具装配以真实新会话为准。 |
 | 看门狗 `SwarmWatchdog` | `a8-swarm-runtime` 插件 runtime | 确定性计时器，不是 LLM：每 15 秒巡检根下子代理，连续 10 分钟无宿主可观察活动或总运行满 30 分钟即调用原生中断；同步中断失败按退避重试，最多 3 次，之后记为 `interrupt_failed`。它只请求中断，不重派、不评质量、不改任务板，可能误伤长时间无宿主事件但仍在外部正常工作的 worker，后续处置归 Lead。 |
-| 调度巡检 `SwarmScheduler` | `a8-swarm-runtime` 插件 runtime | 只对 `running` 的蜂群根会话且存在 `active` 且 `armed` 的 Goal 生效：活跃 subagent 持续 2 分钟低于并行目标（默认 `min(4, 宿主容量上限)`）时，在 Lead 下一步注入一条带运行数/容量、任务板计数与提醒序号的非人类提醒，同一根冷却 10 分钟；连续多次会升级措辞，要求给出具体任务 ID、`blocked_by`/独占写资源或剩余独立工作证据。它只提醒，不自动建任务、不启停 worker、不改 Team，也不保证并行度；真实串行时 Lead 可给证据后暂不补位。 |
+| 调度巡检 `SwarmScheduler` | `a8-swarm-runtime` 插件 runtime | 与停滞看门狗并列常驻在同一 runtime，共用 `tickMs`（默认 15 秒）与同一份容量计数，不另起第二套轮询；对所有 live 且 `running` 的 `a8-swarm` 根会话生效，不依赖 Goal 是否存在或处于 active/armed，不扩展到 Standard 会话。并行目标为 `min(minActiveWorkers, capacity.limit)`（`minActiveWorkers` 默认 4）：活跃 worker 持续低于目标达 `underuseMs`（默认 120000 毫秒，即 2 分钟）后，经 `root.inject` 注入一条带运行数/容量、持续时长、任务板计数与“本轮欠饱和的第 N 次提醒”的非人类提醒；此后每 `nudgeCooldownMs`（默认 180000 毫秒，即 3 分钟）可重复提醒，不另设 10 分钟冷却。措辞按次数分三档：第 1 次要求 Lead 先判断当前工作是否真的不能拆分，逐项找出还能并行的独立工作流（现场诊断、数据修复、独立验证、文档等），能拆就立刻派工或补位，确不可拆要写明具体 `blocked_by`、独占写资源或真实串行依赖；第 2 次指出“并行度未恢复”，禁止把上述工作全压在单个 worker 上，也禁止 Lead 接管 worker 的实现工作；第 3 次起为“并行度持续欠饱和”，要求下一条回复先给出并行决策再继续其他工作。恢复达标、根不再 running、被清理或切离 preset 时清零起始时间、冷却与次数，恢复后重新累计满 `underuseMs` 并从第 1 次重新计；提醒成功注入后才推进次数与冷却，注入失败不消耗次数并在下一 tick 重试。它只提醒，不自动建任务、不启停 worker、不改 Team，也不保证并行度；轻量派单若在运行中的蜂群根里持续欠饱和也会收到提醒，确不可拆时 Lead 写明具体理由即可，不为凑人数硬拆。真实多会话中 DSH 如何渲染/唤醒该提醒与 Lead 的实际响应尚未验证。 |
 
 另外，只有确认的 P1/阻断缺陷才立即拆成独立修复任务与独立验证任务，未确认的候选先开最小验证任务；看门狗与调度巡检是提醒和中断机制，不是自动修复器或质检员，分工、补位与 Goal 判断仍靠 Lead 的提示词纪律，不是运行时硬强制。
 
@@ -220,7 +220,7 @@ bundle 未发布到 npm 或插件市场，也不能只拷走 `dsh/` 单独分发
 | 夜间整理与自动沉淀 | DSH bundle 没有接入每晚 20:00 的 `scan_docs_sync.mjs` / `docs-sync` 自动梳理；需要时仍可在仓库手动运行脚本，提交、复盘、文档收口由用户显式触发。 |
 | 外部审查与执行引擎 | `a8-dsh-review` 依赖 Antigravity 的 `dsh-reviewer`、Herdr GUI（`herdr-app`）与 OpenCode，不是 DSH 开箱能力；`a8-herdr` 在 DSH 宿主内严禁自调；`a8-ui-verify` 只提供流程，不随包提供浏览器或 Playwright，`browser` 子代理未在 preset 声明，需目标仓已有脚本与浏览器环境或由宿主额外提供。 |
 | 其他使用边界 | `a8-statechart` 脚本零第三方依赖，但示例路径是维护者机器特定；`a8-commit` 技能里的脚本示例同样需换真实路径；Mermaid 在 DSH 聊天中的渲染未验证；`a8-improve` 的真实写盘与历史会话检索范围未端到端验证。 |
-| 当前验证到哪一步 | `node --test plugins/a8-agent-mind/dsh/swarm-runtime.test.mjs` 当前 14/14 通过，覆盖自动开关 Team、看门狗中断与退避、调度提醒/冷却/升级文案的接线逻辑（fake ctx 单测）；不等于真实 DSH 新会话、真实长时中断、Goal 续行或调度效果已端到端验收，更不是性能证据。真实首轮工具装配、9 个手动技能的斜杠正文注入、真实模型是否遵守按需派单与 Goal 判断仍需在真实新会话逐项确认。 |
+| 当前验证到哪一步 | `node --test plugins/a8-agent-mind/dsh/swarm-runtime.test.mjs` 当前 20/20 通过（其中调度器 8 项，其余覆盖自动开关 Team、看门狗中断与退避等），均为假上下文与假时钟的接线逻辑单测；调度器用例覆盖无 Goal 也提醒（含 0/1/3 个 running）、Goal 任意状态不阻断不重置且巡检不读取 Goal、目标随容量缩放与默认/自定义阈值、默认 120000 毫秒触发与 180000 毫秒重复节奏、第 1/2/3/4 次提醒的分档文案、达标或根 idle 后清零并重新从第 1 次计、不补发陈旧提醒、`forget` 清理，以及 `inject` 抛错时记日志、不消耗次数并在下一 tick 重试。不等于真实 DSH 多会话端到端、真实 `root.inject` 渲染与唤醒、真实长时中断、Goal 续行或调度效果已验收，更不是性能证据。真实首轮工具装配、9 个手动技能的斜杠正文注入、真实模型是否遵守按需派单与 Goal 判断仍需在真实新会话逐项确认。 |
 
 ---
 
