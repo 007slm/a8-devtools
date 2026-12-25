@@ -80,6 +80,25 @@ export class SwarmWatchdog {
     return entry
   }
 
+  notifyInterruptFailed(entry, reason) {
+    const reasonText = reason === 'stalled' ? '停滞' : '超时'
+    const message = {
+      id: randomUUID(),
+      role: 'user',
+      content: [{
+        type: 'text',
+        text: `【A8 蜂群看门狗】worker ${entry.childId} 因${reasonText}需要停止，但连续 ${entry.interruptAttempts} 次中断失败，可能仍在运行。请检查 team_task_list 和 list_agents，决定重派、缩小范围、换新 worker 或在记录原因后接管。`,
+      }],
+      source: { kind: 'a8-swarm-watchdog' },
+    }
+    try {
+      if (entry.root.status === 'running') entry.root.inject(message)
+      else entry.root.followup(message)
+    } catch (error) {
+      this.logger?.warn?.(`[a8-swarm] watchdog could not notify ${entry.root.id} about interrupted ${entry.childId}: ${errorMessage(error)}`)
+    }
+  }
+
   start() {
     this.timer = setInterval(() => this.check(), this.config.tickMs)
     this.timer.unref?.()
@@ -113,6 +132,7 @@ export class SwarmWatchdog {
           } else {
             this.logger?.warn?.(`[a8-swarm] watchdog failed to interrupt ${entry.childId} after ${entry.interruptAttempts} attempts: ${entry.interruptError}`)
           }
+          this.notifyInterruptFailed(entry, reason)
         } else {
           entry.nextInterruptAt = now + this.config.tickMs * 2 ** (entry.interruptAttempts - 1)
           this.logger?.warn?.(`[a8-swarm] watchdog could not interrupt ${entry.childId} (attempt ${entry.interruptAttempts}): ${entry.interruptError}`)
@@ -164,6 +184,20 @@ export class SwarmScheduler {
     else this.logger?.warn?.(message)
   }
 
+  runningWorkers(root) {
+    let running = 0
+    for (const agent of this.ctx.agents.list()) {
+      if (agent === root || agent.session.header.origin !== 'subagent' || agent.status !== 'running') continue
+      try {
+        if (this.ctx.subagents.rootOf(agent) !== root) continue
+      } catch {
+        continue
+      }
+      running += 1
+    }
+    return running
+  }
+
   check(now = this.now()) {
     for (const root of this.roots.values()) {
       if (this.ctx.agents.get(root.id) !== root) continue
@@ -176,13 +210,14 @@ export class SwarmScheduler {
   }
 
   checkRoot(root, now) {
-    if (root.status !== 'running') {
+    const capacity = this.ctx.subagents.capacityOf(root)
+    const running = this.runningWorkers(root)
+    if (root.status !== 'running' && running === 0) {
       this.forget(root.id)
       return
     }
-    const capacity = this.ctx.subagents.capacityOf(root)
     const target = Math.min(this.config.minActiveWorkers, capacity.limit)
-    if (capacity.running >= target) {
+    if (running >= target) {
       this.forget(root.id)
       return
     }
@@ -210,20 +245,23 @@ export class SwarmScheduler {
     }
     const text = [
       '【A8 蜂群调度巡检】',
-      `当前运行中 worker ${capacity.running}/${capacity.limit}，已持续低于并行目标 ${target} 约 ${seconds} 秒。`,
+      `当前运行中 worker ${running}/${capacity.limit}，已持续低于并行目标 ${target} 约 ${seconds} 秒。`,
       `任务板：in_progress ${inProgress}，ready pending ${pendingReady}，completed ${completed}；这是本轮欠饱和的第 ${count} 次提醒。`,
       '运行中计数包含所有活跃 subagent；看门狗或纯监督成员不算交付并行度，请按实际交付工作流判断还缺哪些实现、独立验证、文档或风险审查。',
+      '你是事件驱动的常驻协调者：派完工就结束本轮，不用 wait_agent 空等或轮询；用户新消息、worker 完成通知和本巡检会唤醒你。',
       guidance,
     ].join('')
-    root.inject({
+    const message = {
       id: randomUUID(),
       role: 'user',
       content: [{ type: 'text', text }],
       source: { kind: 'a8-swarm-scheduler' },
-    })
+    }
+    if (root.status === 'running') root.inject(message)
+    else root.followup(message)
     this.reminders.set(root.id, count)
     this.nextNudgeAt.set(root.id, now + this.config.nudgeCooldownMs)
-    this.logger?.warn?.(`[a8-swarm] scheduler reminder sent to ${root.id}: running ${capacity.running}/${capacity.limit}, target ${target}`)
+    this.logger?.warn?.(`[a8-swarm] scheduler reminder sent to ${root.id}: running ${running}/${capacity.limit}, target ${target}`)
   }
 }
 

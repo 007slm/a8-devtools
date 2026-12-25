@@ -151,7 +151,7 @@ Antigravity 支持与 DeepSeek Harness 集成不是"主线与备选"的关系，
 
 ## DeepSeek Harness 集成
 
-DeepSeek Harness（DSH）侧是一等支持宿主。适配层是仓内 bundle `plugins/a8-agent-mind/dsh/`（包名 `@a8/dsh-agent-mind`，版本 `0.3.0`，`private: true`）：它把与 Antigravity 共用的 12 个技能挂进 DSH，把共享规则直读为常驻系统提示段，并提供一个只在 DSH 生效的"蜂群模式"Agent preset。`cordis.patch.yml` 声明四条接入行：`a8-skill-root`、`a8-mind`、`a8-swarm-runtime`、`preset-a8-swarm`。DSH 集成与桌面工作台互不依赖，只装 bundle 不需要先构建工作台或安装 WinFsp。
+DeepSeek Harness（DSH）侧是一等支持宿主。适配层是仓内 bundle `plugins/a8-agent-mind/dsh/`（包名 `@a8/dsh-agent-mind`，版本 `0.3.0`，`private: true`）：它把与 Antigravity 共用的 12 个技能挂进 DSH，把共享规则直读为常驻系统提示段，并提供只在 DSH 生效的"蜂群模式"Lead preset 与"蜂群执行者"worker preset。`cordis.patch.yml` 声明六条接入行：`a8-skill-root`、`a8-mind`、`a8-swarm-runtime`、`a8-swarm-worktree`（默认关闭的可选 worktree 行）、`preset-a8-swarm-worker`、`preset-a8-swarm`。DSH 集成与桌面工作台互不依赖，只装 bundle 不需要先构建工作台或安装 WinFsp。
 
 ### 从完整仓库安装 bundle
 
@@ -167,7 +167,7 @@ bundle 未发布到 npm 或插件市场，也不能只拷走 `dsh/` 单独分发
 4. **重启 DSH 并新开会话**：已有会话锁定启动时加载的插件与 preset 版本，不会热替换；重启是稳妥做法，新开会话是硬要求。
 5. **进入蜂群模式**：只有 profile 配置了 `agent-preset-registry.selectedDefault: a8-swarm`，新会话才默认进入"蜂群模式"；其他安装或其他 profile 请在新会话手动选择。Standard 始终保留，可随时切回。
 
-装好后请在**真实新会话**里核对：模型可见的 `a8-*` 技能只有 3 个；输入 `/a8-prompt` 等手势进入对应技能正文；让模型复述首条交互铁律，应来自 `rules/mind-rules.md`；切到"蜂群模式"后应看到 `team_task_*`、`subagent` / `subagent_fork`、`interrupt_agent`、`create_goal` / `get_goal` / `update_goal` 等工具，Standard 不注入蜂群提示段，也不应再出现旧的 `swarm_run`。若报 `a8-agent-mind: skills directory not found` 或 `rules/mind-rules.md not found`，先检查安装源是否为完整仓库、是否新开了会话。
+装好后请在**真实新会话**里核对：模型可见的 `a8-*` 技能只有 3 个；输入 `/a8-prompt` 等手势进入对应技能正文；让模型复述首条交互铁律，应来自 `rules/mind-rules.md`；切到"蜂群模式"后应看到 `team_task_*`、`subagent`（worker 默认进入独立的 `a8-swarm-worker` 执行者预设）、`interrupt_agent`、`create_goal` / `get_goal` / `update_goal` 等工具，不再出现 `subagent_fork`，Standard 不注入蜂群提示段，也不应再出现旧的 `swarm_run`。若报 `a8-agent-mind: skills directory not found` 或 `rules/mind-rules.md not found`，先检查安装源是否为完整仓库、是否新开了会话。
 
 ### 共享技能与常驻规则
 
@@ -176,14 +176,15 @@ bundle 未发布到 npm 或插件市场，也不能只拷走 `dsh/` 单独分发
 - **常驻规则**：`a8-mind` 直接读取与 Antigravity 共用的 `rules/mind-rules.md` 与 `rules/TOKENS.md`（剥离 frontmatter 后拼接），注册为系统提示段 `a8-mind-rules`（`order: 150`，字节上限 `24,000`，超出按行截断并附全文指针）。当前两份规则文件合计约 18 KB，会随相关模型请求常驻输入、占用真实上下文预算；字节数不等于 token 数。
 - **单一真源**：DSH 没有另写一套规则副本；技能、脚本、模板、决策规范与 Wiki 只有一份真源，由两个宿主各自的适配层读取。
 
-### 蜂群模式：按需派单的 Lead
+### 蜂群模式：事件驱动的 Coordinator + 按需派单
 
-"蜂群模式"是只在 DSH 生效的独立 Agent preset（`a8-swarm`，显示名"蜂群模式"），不是 `/swarm` 命令，也不是 `swarm_run` 工具。它不替换 Standard，也不是默认的全员 Deep Research。主 Agent 是 Lead，负责拆解、派单、审阅、集成、最终验收与提交；按需派单是默认工作方式：
+ "蜂群模式"是只在 DSH 生效的独立 Agent preset（`a8-swarm`，显示名"蜂群模式"），不是 `/swarm` 命令，也不是 `swarm_run` 工具。它不替换 Standard，也不是默认的全员 Deep Research。主 Agent 是 Lead，一个常驻、非阻塞、事件驱动的协调者（Coordinator），负责拆解、派单、审阅、集成、最终验收与提交；按需派单是默认工作方式：
 
 - **普通问答、代码解释、方案讨论、单文件查阅、只读调查**：派 1 个只读 worker 做最少必要阅读、快速给结论，Lead 审查后答复；不建 Team 任务板、不建 Goal，不配独立验证、文档或风险审查，不扩成多角度 Deep Research。
 - **单点低风险小修**（1–2 个文件、行为和验收清晰、无需独立环境复现）：派 1 个 worker 实现并自测，Lead 审查；需要独立复现或风险较高时最多加 1 个独立验证者（共 1–2 个 worker）。不建 Goal，Lead 不直接改。
 - **多文件/多模块、行为/契约/权限/安全有实质变化，或有多个独立交付物**：才走团队通道，按独立工作流启动 2–4 个 worker；中高风险或需要独立复现时，实现任务与独立验证任务成对建卡（验证者不是实现者，只写测试、报告或隔离环境）；文档同步与只读风险审查按需加，不默认全配。
-- **Lead 始终在做管理层**：调研、分析、实现、文档和验证都派给 worker，不领取实现/研究任务；只有 worker 全部受阻或失败后才接管实现并记录原因。中高风险团队任务的首轮验证由独立验证者完成（验证者不是实现者），文档同步与只读风险审查按需参与、不包办首轮验证；Lead 保留最终证据复核、最终验收与提交；低风险小修的 worker 自测由 Lead 最终复核。
+- **Lead 始终是 Coordinator，不亲自干活**：调研、分析、实现、文档和验证都派给 worker，不领取实现/研究任务；只有 worker 全部受阻或失败后才接管实现并记录原因。中高风险团队任务的首轮验证由独立验证者完成（验证者不是实现者），文档同步与只读风险审查按需参与、不包办首轮验证；Lead 保留最终证据复核、最终验收与提交；低风险小修的 worker 自测由 Lead 最终复核。
+- **Lead 在事件循环上工作，任务执行中途也能追加或改向**：`subagent` 启动后立即返回，worker 默认进入 `a8-swarm-worker` 执行者预设（精简 worker persona 与工具集，不含嵌套委派、Goal、workflow、ask-user、interrupt；本模式不挂 `subagent_fork`），worker 完成通知会唤醒空闲的 Lead；每次唤醒处理一个事件（用户新消息、worker 完成通知或调度巡检），读取现场并做最小动作后结束本轮，不调用 `wait_agent` 空等或轮询。用户中途提出独立且写作用域不重叠的新需求时直接新开 worker；依赖前置任务时先在 Team 板建带 `blocked_by` 的 pending 任务，完成后再派工。修改在跑 worker 按代价从轻到重选择：`send_message` 下一步注入；`interrupt_agent` 停当前回合后再 `send_message` 唤醒；旧方向整体作废时 `interrupt_agent` 后放弃旧 worker，用 `subagent` 新开干净 worker。当前 DSH 没有给模型用的本地 worker 销毁工具，旧 worker 仍占并发容量；`subagent` 不接收目录参数、Desktop 默认未挂载 worktree 工具，worker 共享工作区，写作用域重叠的任务仍要串行。
 - **只在确有并行收益时补位**：worker 完成、失败、中断或空闲后，Lead 先看板验收，再重派或启动下一批，优先用 `send_message` 复用 inactive 专家；剩余工作自然收窄为单个实现者或真实串行时结束并行，不硬凑 4–6 个。只有真实写冲突、独占共享环境写操作或明确 `blocked_by` 才串行；看门狗和调度巡检是监督资源，不计入交付并行度。
 - **Goal 只给长期多轮任务**：只有长期、多阶段、预计跨多个自动 Goal Round 的任务，才由 Lead 用 `create_goal` 显式创建 Goal（不是 runtime 自动创建）。普通问答、单点小修、一次并行即可验收的任务不建 Goal，不因"用了 Team"而建。每个自动 Goal Round 开始，Lead 用 `get_goal` 与 `team_task_list` 对照 `objective`、验收标准与真实证据，达标才 `update_goal complete`；同一阻塞持续达到工具要求的连续轮数（默认 3 轮）并写清原因才标记 blocked。是否建 Goal、是否达标是 Lead 的语义判断，不是独立评估器或运行时硬保证。
 
@@ -192,12 +193,14 @@ bundle 未发布到 npm 或插件市场，也不能只拷走 `dsh/` 单独分发
 | 能力 | 归属 | 实际做什么、边界在哪 |
 | :--- | :--- | :--- |
 | Team 任务板 | DSH 原生 | `team_task_create` / `team_task_get` / `team_task_update` / `team_task_list` 提供共享任务、依赖、写作用域与状态，是 Lead 与 worker 的交接面；插件不另造 DAG。 |
-| 子代理与成员协作 | DSH 原生 | `subagent` / `subagent_fork` 启动 worker（`maxDepth: 1`，不能嵌套团队），`send_message` / `list_agents` / `interrupt_agent` 负责沟通、查看与叫停。 |
+| 子代理与成员协作 | DSH 原生 + `a8-swarm-worker` | `subagent` 启动 worker 后立即返回，worker 默认进入独立 `a8-swarm-worker` 执行者预设（精简 worker persona 与工具集，不含嵌套委派/Goal/workflow/ask-user/interrupt；`maxDepth: 1`）；本模式不挂 `subagent_fork`。完成通知会唤醒空闲的 Lead；`send_message` 对运行中 worker 做下一步注入，`interrupt_agent` 停当前回合，`list_agents` 负责查看。当前没有给模型用的本地 worker 销毁工具，`subagent` 也不接收目录参数。 |
 | Goal 目标模式 | DSH 原生 | `create_goal` / `get_goal` / `update_goal` 与 Goal Round 续行由 DSH 提供；是否建 Goal 由 Lead 判断，runtime 不创建 Goal、不驱动续行。 |
 | 独立 preset | DSH 原生 `agent-preset` + 插件 persona | 注册 `a8-swarm`：Lead persona + Standard 工具集；不含 `workflow-ptc` / `tool-workflow`，没有绕过 Team 任务板的第二套并发编排。 |
 | 自动开关 Team | `a8-swarm-runtime` 插件 runtime | 识别 `a8-swarm` 根会话后自动开启 Team，切离 preset 时关闭并清理状态；不改其他 Standard 会话已有的 Team 状态。首轮工具装配以真实新会话为准。 |
-| 看门狗 `SwarmWatchdog` | `a8-swarm-runtime` 插件 runtime | 确定性计时器，不是 LLM：每 15 秒巡检根下子代理，连续 10 分钟无宿主可观察活动或总运行满 30 分钟即调用原生中断；同步中断失败按退避重试，最多 3 次，之后记为 `interrupt_failed`。它只请求中断，不重派、不评质量、不改任务板，可能误伤长时间无宿主事件但仍在外部正常工作的 worker，后续处置归 Lead。 |
-| 调度巡检 `SwarmScheduler` | `a8-swarm-runtime` 插件 runtime | 与停滞看门狗并列常驻在同一 runtime，共用 `tickMs`（默认 15 秒）与同一份容量计数，不另起第二套轮询；对所有 live 且 `running` 的 `a8-swarm` 根会话生效，不依赖 Goal 是否存在或处于 active/armed，不扩展到 Standard 会话。并行目标为 `min(minActiveWorkers, capacity.limit)`（`minActiveWorkers` 默认 4）：活跃 worker 持续低于目标达 `underuseMs`（默认 120000 毫秒，即 2 分钟）后，经 `root.inject` 注入一条带运行数/容量、持续时长、任务板计数与“本轮欠饱和的第 N 次提醒”的非人类提醒；此后每 `nudgeCooldownMs`（默认 180000 毫秒，即 3 分钟）可重复提醒，不另设 10 分钟冷却。措辞按次数分三档：第 1 次要求 Lead 先判断当前工作是否真的不能拆分，逐项找出还能并行的独立工作流（现场诊断、数据修复、独立验证、文档等），能拆就立刻派工或补位，确不可拆要写明具体 `blocked_by`、独占写资源或真实串行依赖；第 2 次指出“并行度未恢复”，禁止把上述工作全压在单个 worker 上，也禁止 Lead 接管 worker 的实现工作；第 3 次起为“并行度持续欠饱和”，要求下一条回复先给出并行决策再继续其他工作。恢复达标、根不再 running、被清理或切离 preset 时清零起始时间、冷却与次数，恢复后重新累计满 `underuseMs` 并从第 1 次重新计；提醒成功注入后才推进次数与冷却，注入失败不消耗次数并在下一 tick 重试。它只提醒，不自动建任务、不启停 worker、不改 Team，也不保证并行度；轻量派单若在运行中的蜂群根里持续欠饱和也会收到提醒，确不可拆时 Lead 写明具体理由即可，不为凑人数硬拆。真实多会话中 DSH 如何渲染/唤醒该提醒与 Lead 的实际响应尚未验证。 |
+| 看门狗 `SwarmWatchdog` | `a8-swarm-runtime` 插件 runtime | 确定性计时器，不是 LLM：每 15 秒巡检根下子代理，连续 10 分钟无宿主可观察活动或总运行满 30 分钟即调用原生中断；同步中断失败按退避重试，最多 3 次，之后记为 `interrupt_failed`。成功中断后由 DSH 自身的 `Background subagent ... was stopped before it finished` 完成通知唤醒 Lead，看门狗不重复通知（真实 DSH E2E 已验证）；连续 3 次中断失败进入 `interrupt_failed` 时才额外按根状态投递 `source.kind='a8-swarm-watchdog'` 失败提醒（根 `running` 用 `root.inject`，根 idle 用 `root.followup`），通知失败只记 warn、不改判中断失败。它不重派、不评质量、不改任务板，可能误伤长时间无宿主事件但仍在外部正常工作的 worker，后续处置归 Lead。 |
+| 调度巡检 `SwarmScheduler` | `a8-swarm-runtime` 插件 runtime | 与停滞看门狗并列常驻在同一 runtime，共用 `tickMs`（默认 15 秒）与同一份 live 子代理观测，不另起第二套轮询；巡检按 `ctx.agents.list()` 中 `status='running'` 且 `rootOf(child)===root` 的实际运行中 worker 计数，容量上限取 `capacityOf(root).limit`，不把 idle 驻留/被中断占用的槽位当成运行中；对所有 live 且仍在推进的 `a8-swarm` 根会话生效（根 `running`，或根在两次事件之间 idle 但仍有实际运行中 worker；根 idle 且无实际运行中 worker 时清零），不依赖 Goal 是否存在或处于 active/armed，不扩展到 Standard 会话。并行目标为 `min(minActiveWorkers, capacity.limit)`（`minActiveWorkers` 默认 4）：实际运行中 worker 持续低于目标达 `underuseMs`（默认 120000 毫秒，即 2 分钟）后，只提醒 Lead（根 `running` 用 `root.inject` 写入下一步，根 idle 用 `root.followup` 启动新回合并唤醒），投递一条带运行数/容量、持续时长、任务板计数、“本轮欠饱和的第 N 次提醒”和“派完工结束本轮、不用 wait_agent 空等或轮询”的非人类提醒；此后每 `nudgeCooldownMs`（默认 180000 毫秒，即 3 分钟）可重复提醒。措辞按次数分三档：第 1 次要求 Lead 先判断当前工作是否真的不能拆分，逐项找出还能并行的独立工作流（现场诊断、数据修复、独立验证、文档等），能拆就立刻派工或补位，确不可拆要写明具体 `blocked_by`、独占写资源或真实串行依赖；第 2 次指出“并行度未恢复”，禁止把上述工作全压在单个 worker 上，也禁止 Lead 接管 worker 的实现工作；第 3 次起为“并行度持续欠饱和”，要求下一条回复先给出并行决策再继续其他工作。恢复达标、根 idle 且无运行中 worker、被清理或切离 preset 时清零起始时间、冷却与次数，恢复后重新累计满 `underuseMs` 并从第 1 次重新计；提醒成功投递后才推进次数与冷却，投递失败（`inject`/`followup` 抛错）不消耗次数并在下一 tick 重试。它只提醒，不自动建任务、不启停 worker、不改 Team，也不保证并行度；轻量派单若在运行中的蜂群根里持续欠饱和也会收到提醒，确不可拆时 Lead 写明具体理由即可，不为凑人数硬拆。真实多会话中 DSH 如何渲染/唤醒该提醒与 Lead 的实际响应尚未验证。 |
+
+**可选工作树隔离（默认关闭）**：在启动 DSH 前设置环境变量并重启 DSH、再新开会话后，`A8_SWARM_WORKTREE=1` 才启用 `a8-swarm-worktree` 宿主行与 Lead 的 `enter_worktree`/`exit_worktree` 工具（`A8_SWARM_GIT` 可指定 Git，默认 `git`；`A8_SWARM_NODE` 可指定 node，默认 `node`）。Windows 示例：`$env:A8_SWARM_WORKTREE="1"`、`$env:A8_SWARM_GIT="$env:LOCALAPPDATA\GitHubDesktop\app-3.5.4\resources\app\git\cmd\git.exe"`、`$env:A8_SWARM_NODE=(Get-Command node).Source`（GitHub Desktop 版本号按本机实际目录替换）。Lead 按 `enter_worktree(任务名)` → `subagent`（子代理继承当前目录）→ `exit_worktree` 顺序让 worker 在独立工作树执行，再派 worker 集成验证。需要现代 Git：本机系统 Git 2.20.1 不兼容（实测用 GitHub Desktop 自带 Git 2.47.3 + `danger-full-access` 通过，`workspace-write` 可能受 Windows ACL 限制）；默认关闭时工具不可见，DSH worktree 运行时不自动合并或清理分支。
 
 另外，只有确认的 P1/阻断缺陷才立即拆成独立修复任务与独立验证任务，未确认的候选先开最小验证任务；看门狗与调度巡检是提醒和中断机制，不是自动修复器或质检员，分工、补位与 Goal 判断仍靠 Lead 的提示词纪律，不是运行时硬强制。
 
@@ -220,7 +223,7 @@ bundle 未发布到 npm 或插件市场，也不能只拷走 `dsh/` 单独分发
 | 夜间整理与自动沉淀 | DSH bundle 没有接入每晚 20:00 的 `scan_docs_sync.mjs` / `docs-sync` 自动梳理；需要时仍可在仓库手动运行脚本，提交、复盘、文档收口由用户显式触发。 |
 | 外部审查与执行引擎 | `a8-dsh-review` 依赖 Antigravity 的 `dsh-reviewer`、Herdr GUI（`herdr-app`）与 OpenCode，不是 DSH 开箱能力；`a8-herdr` 在 DSH 宿主内严禁自调；`a8-ui-verify` 只提供流程，不随包提供浏览器或 Playwright，`browser` 子代理未在 preset 声明，需目标仓已有脚本与浏览器环境或由宿主额外提供。 |
 | 其他使用边界 | `a8-statechart` 脚本零第三方依赖，但示例路径是维护者机器特定；`a8-commit` 技能里的脚本示例同样需换真实路径；Mermaid 在 DSH 聊天中的渲染未验证；`a8-improve` 的真实写盘与历史会话检索范围未端到端验证。 |
-| 当前验证到哪一步 | `node --test plugins/a8-agent-mind/dsh/swarm-runtime.test.mjs` 当前 20/20 通过（其中调度器 8 项，其余覆盖自动开关 Team、看门狗中断与退避等），均为假上下文与假时钟的接线逻辑单测；调度器用例覆盖无 Goal 也提醒（含 0/1/3 个 running）、Goal 任意状态不阻断不重置且巡检不读取 Goal、目标随容量缩放与默认/自定义阈值、默认 120000 毫秒触发与 180000 毫秒重复节奏、第 1/2/3/4 次提醒的分档文案、达标或根 idle 后清零并重新从第 1 次计、不补发陈旧提醒、`forget` 清理，以及 `inject` 抛错时记日志、不消耗次数并在下一 tick 重试。不等于真实 DSH 多会话端到端、真实 `root.inject` 渲染与唤醒、真实长时中断、Goal 续行或调度效果已验收，更不是性能证据。真实首轮工具装配、9 个手动技能的斜杠正文注入、真实模型是否遵守按需派单与 Goal 判断仍需在真实新会话逐项确认。 |
+| 当前验证到哪一步 | `swarm-preset.test.mjs` 1/1、`swarm-runtime.test.mjs` 23/23、`repo-map-injection.test.mjs` 13/13 共 37/37 通过（`swarm-preset.test.mjs` 校验 Lead/Worker 双预设、无 `subagent_fork`、worktree 环境门禁；`swarm-runtime.test.mjs` 中调度器 10 项，其余覆盖自动开关 Team、看门狗中断/通知与退避等）；运行时单测均为假上下文与假时钟的接线逻辑单测；调度器用例覆盖无 Goal 也提醒（含 0/1/3 个 running）、Goal 任意状态不阻断不重置且巡检不读取 Goal、目标随容量缩放与默认/自定义阈值、默认 120000 毫秒触发与 180000 毫秒重复节奏、第 1/2/3/4 次提醒的分档文案与事件循环提示、根 idle 但仍有运行中 worker 时继续巡检、idle 驻留/被中断槽位不计入实际运行数（占用 4 槽但仅 1 个运行仍会提醒）、根 idle 且无运行中 worker 时清零并重新从第 1 次计、不补发陈旧提醒、`forget` 清理，以及 `inject`/`followup` 抛错时记日志、不消耗次数并在下一 tick 重试；看门狗成功中断时不重复发 `a8-swarm-watchdog` 通知（由 DSH 原生 stopped 完成通知唤醒 Lead）、连续 3 次中断失败进入 `interrupt_failed` 时按根状态用 `followup`/`inject` 发出失败提醒。另已用安装版 DSH `0.3.0-rc.5` 的 headless 组合与本地 mock LLM 跑通真实 Agent 循环的十组隔离 E2E：首轮工具与 persona（隔离组合下 Lead 31 个、worker 21 个工具，worker 使用独立 `a8-swarm-worker` 执行者预设）；非阻塞派单后完成通知唤醒；idle 根由调度巡检 `followup` 唤醒并追加第二个 worker；看门狗中断后由 DSH 原生 stopped 通知唤醒且不重复通知；用户中途追加需求后新增 worker；在途 `send_message` payload 进入下一请求；`interrupt_agent` 后 `send_message` 恢复；真实 Team 板 `team_task_create` → worker `claim` → `complete`；Goal Round 自动续行；模式 C 中断旧 worker 后用 `subagent` 重开干净 worker（新请求不含旧 prompt）；以及 opt-in worktree（`A8_SWARM_WORKTREE=1` + GitHub Desktop 自带 Git 2.47.3 + `danger-full-access` 下 `enter_worktree` 创建 `e2e-wt` → worker 请求 cwd 含 `worktrees/e2e-wt` → `exit_worktree` 回主仓 → worker 完成唤醒；默认关闭时 `enter_worktree`/`exit_worktree` 不可见）。真实 Desktop GUI 新会话、真实模型响应质量/成本与工作树自动合并/清理尚未实测，更不是性能基准。真实首轮工具装配、9 个手动技能的斜杠正文注入、真实模型是否遵守按需派单、事件循环与 Goal 判断仍需在真实新会话逐项确认。 |
 
 ---
 
@@ -337,7 +340,7 @@ cowfs unlink E:\Workspaces\FeatureA
 - [看板与工作流](docs/evergreen/dashboard-and-workflows.md)：代码审核、提案、知识库
 - [Agent Mind 治理](docs/evergreen/agent-mind-governance.md)：规则、审查、夜间整理
 - [架构地图](AGENTS.md)：仓库级开发入口
-- [DSH 集成详细说明](plugins/a8-agent-mind/dsh/docs/DETAIL.md)：四条接入行、蜂群 runtime、验证清单与边界
+- [DSH 集成详细说明](plugins/a8-agent-mind/dsh/docs/DETAIL.md)：六条接入行（含默认关闭的可选 worktree 行与 Lead/Worker 双 preset）、蜂群 runtime、验证清单与边界
 - [插件总说明](plugins/a8-agent-mind/readme.md)：Antigravity 与 DSH 双宿主安装、技能路由、脚本与治理工作流
 
 ---

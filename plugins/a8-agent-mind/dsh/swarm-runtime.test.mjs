@@ -320,10 +320,61 @@ test('watchdog enforces the absolute worker deadline with ongoing activity', () 
   assert.equal(watchdog.settle('child-1').interruptReason, 'timeout')
 })
 
+test('watchdog does not duplicate the native stopped notice after a successful interrupt', () => {
+  let now = 1_000
+  const interrupts = []
+  const followups = []
+  const injects = []
+  const root = {
+    id: 'root',
+    status: 'idle',
+    inject(message) {
+      injects.push(message)
+    },
+    followup(message) {
+      followups.push(message)
+    },
+  }
+  const ctx = {
+    subagents: {
+      interrupt(target, authority) {
+        interrupts.push({ target, authority })
+      },
+    },
+  }
+  const watchdog = new SwarmWatchdog({
+    ctx,
+    config: { stallMs: 100, maxWorkerMs: 10_000, tickMs: 10 },
+    now: () => now,
+  })
+  watchdog.register('child-1', root)
+  now += 100
+  watchdog.check(now)
+  assert.equal(interrupts.length, 1)
+  assert.equal(injects.length, 0)
+  assert.equal(followups.length, 0)
+
+  root.status = 'running'
+  watchdog.register('child-2', root)
+  now += 100
+  watchdog.check(now)
+  assert.equal(interrupts.length, 2)
+  assert.equal(followups.length, 0)
+  assert.equal(injects.length, 0)
+})
+
 test('watchdog retries failed interrupts with backoff and stops in failed state', () => {
   let now = 1_000
   let interrupts = 0
   const errors = []
+  const followups = []
+  const root = {
+    id: 'root',
+    status: 'idle',
+    followup(message) {
+      followups.push(message)
+    },
+  }
   const ctx = {
     subagents: {
       interrupt() {
@@ -343,13 +394,14 @@ test('watchdog retries failed interrupts with backoff and stops in failed state'
       },
     },
   })
-  watchdog.register('child-1', { id: 'root' })
+  watchdog.register('child-1', root)
   now += 100
   watchdog.check(now)
   const entry = watchdog.active.get('child-1')
   assert.equal(interrupts, 1)
   assert.equal(entry.interruptState, 'active')
   assert.equal(entry.interruptError, 'UNAUTHORIZED')
+  assert.equal(followups.length, 0)
 
   now += 5
   watchdog.check(now)
@@ -364,6 +416,9 @@ test('watchdog retries failed interrupts with backoff and stops in failed state'
   assert.equal(entry.interruptState, 'failed')
   assert.equal(entry.interruptReason, 'interrupt_failed')
   assert.equal(entry.interruptAttempts, 3)
+  assert.equal(followups.length, 1)
+  assert.equal(followups[0].source.kind, 'a8-swarm-watchdog')
+  assert.match(followups[0].content[0].text, /worker child-1 因停滞需要停止，但连续 3 次中断失败/u)
   now += 1_000
   watchdog.check(now)
   assert.equal(interrupts, 3)
@@ -372,6 +427,7 @@ test('watchdog retries failed interrupts with backoff and stops in failed state'
 
 function createSchedulerHarness({
   running = 0,
+  occupied = undefined,
   limit = 18,
   rootStatus = 'running',
   tasks = [],
@@ -381,6 +437,8 @@ function createSchedulerHarness({
   let now = 1_000
   let failInject = false
   const injected = []
+  const injectedWhileRunning = []
+  const followedUp = []
   const errors = []
   const goalReads = []
   const root = {
@@ -391,19 +449,48 @@ function createSchedulerHarness({
         failInject = false
         throw new Error('inbox unavailable')
       }
+      injectedWhileRunning.push(message)
+      injected.push(message)
+    },
+    followup(message) {
+      if (failInject) {
+        failInject = false
+        throw new Error('inbox unavailable')
+      }
+      followedUp.push(message)
       injected.push(message)
     },
   }
   const state = { running, tasks, goal }
+  if (occupied !== undefined) state.occupied = occupied
+  const rootAgent = { id: root.id, status: root.status, session: { header: { origin: 'main' } } }
+  const children = () => [
+    ...Array.from({ length: state.running }, (_, index) => ({
+      id: `running-${index}`,
+      status: 'running',
+      session: { header: { origin: 'subagent' } },
+    })),
+    ...Array.from({ length: Math.max(0, (state.occupied ?? state.running) - state.running) }, (_, index) => ({
+      id: `idle-resident-${index}`,
+      status: 'idle',
+      session: { header: { origin: 'subagent' } },
+    })),
+  ]
   const ctx = {
-    agents: { get: id => (id === root.id ? root : undefined) },
+    agents: {
+      get: id => (id === root.id ? root : undefined),
+      list: () => [rootAgent, ...children()],
+    },
     goals: {
       get(agent) {
         goalReads.push(agent)
         return state.goal
       },
     },
-    subagents: { capacityOf: () => ({ running: state.running, limit }) },
+    subagents: {
+      capacityOf: () => ({ running: state.occupied ?? state.running, limit }),
+      rootOf: agent => (agent === rootAgent ? rootAgent : root),
+    },
     agentTeams: { listTasks: () => state.tasks },
     logger: {
       warn() {},
@@ -430,6 +517,8 @@ function createSchedulerHarness({
     root,
     state,
     injected,
+    injectedWhileRunning,
+    followedUp,
     errors,
     goalReads,
     failNextInject() {
@@ -476,6 +565,9 @@ test('scheduler nudges without a goal after sustained underuse and repeats every
   assert.match(firstText, /现场诊断、数据修复、独立验证、文档/u)
   assert.match(firstText, /能拆就立刻派工或补位/u)
   assert.match(firstText, /具体 blocked_by、独占写资源或真实串行依赖/u)
+  assert.match(firstText, /事件驱动的常驻协调者/u)
+  assert.match(firstText, /结束本轮/u)
+  assert.match(firstText, /不用 wait_agent 空等或轮询/u)
   assert.doesNotMatch(firstText, /并行度未恢复/u)
   assert.doesNotMatch(firstText, /下一条回复必须先给出并行决策/u)
 
@@ -604,7 +696,43 @@ test('scheduler resets reminder count after reaching the target and starts a fre
   assert.doesNotMatch(text, /并行度未恢复|并行度持续欠饱和/u)
 })
 
-test('scheduler clears patrol state when root becomes idle without stale reminders after resume', () => {
+test('scheduler keeps patrolling a root that is idle between events while workers are still running', () => {
+  const harness = createSchedulerHarness({ running: 1 })
+  harness.scheduler.check(harness.now)
+  checkAfter(harness, 120_000)
+  assert.equal(harness.injected.length, 1)
+  assert.match(harness.injected[0].content[0].text, /第 1 次提醒/u)
+
+  harness.root.status = 'idle'
+  harness.now += 180_000
+  harness.failNextInject()
+  harness.scheduler.check(harness.now)
+  assert.equal(harness.injected.length, 1)
+  assert.equal(harness.followedUp.length, 0)
+  assert.equal(harness.errors.length, 1)
+  checkAfter(harness, 15_000)
+  assert.equal(harness.injected.length, 2)
+  assert.equal(harness.injectedWhileRunning.length, 1)
+  assert.equal(harness.followedUp.length, 1)
+  assert.equal(harness.followedUp[0].role, 'user')
+  assert.equal(harness.followedUp[0].source.kind, 'a8-swarm-scheduler')
+  assert.match(harness.followedUp[0].content[0].text, /第 2 次提醒/u)
+  assert.match(harness.followedUp[0].content[0].text, /约 315 秒/u)
+})
+
+test('scheduler counts actually running workers instead of idle resident slots', () => {
+  const harness = createSchedulerHarness({ running: 1, occupied: 4, rootStatus: 'idle' })
+  harness.scheduler.check(harness.now)
+  checkAfter(harness, 119_999)
+  assert.equal(harness.injected.length, 0)
+  checkAfter(harness, 1)
+  assert.equal(harness.injected.length, 1)
+  assert.equal(harness.followedUp.length, 1)
+  assert.match(harness.followedUp[0].content[0].text, /当前运行中 worker 1\/18/u)
+  assert.match(harness.followedUp[0].content[0].text, /并行目标 4 约 120 秒/u)
+})
+
+test('scheduler clears patrol state when an idle root has no running workers and starts fresh after resume', () => {
   const harness = createSchedulerHarness({ running: 1 })
   harness.scheduler.check(harness.now)
   checkAfter(harness, 120_000)
@@ -612,12 +740,14 @@ test('scheduler clears patrol state when root becomes idle without stale reminde
   assert.equal(harness.injected.length, 2)
 
   harness.root.status = 'idle'
+  harness.state.running = 0
   harness.scheduler.check(harness.now)
   checkAfter(harness, 500_000)
   checkAfter(harness, 500_000)
   assert.equal(harness.injected.length, 2)
 
   harness.root.status = 'running'
+  harness.state.running = 1
   harness.scheduler.check(harness.now)
   checkAfter(harness, 119_999)
   assert.equal(harness.injected.length, 2)

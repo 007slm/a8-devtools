@@ -5,7 +5,7 @@
 - **域**：插件与治理
 - **取代**：无
 
-> **[部分失效（2026-12-21）]** 以下正文为当时历史快照。其中“轻量派单不触发巡检、调度巡检仅对 active+armed 的 Goal 生效、冷却 10 分钟且只报数字”的巡检口径已被 [蜂群并行巡检去掉 Goal 门禁并升级欠饱和提醒](20261221-ADR-插件与治理-蜂群并行巡检去Goal门禁与升级提醒.md) 更新：现行调度巡检对所有 live 且 running 的 `a8-swarm` 根会话生效，不再依赖 Goal 是否存在或处于 active/armed；默认每 3 分钟可重复提醒并按次数升级，只提醒、不自动建任务或启动 worker。其余“Lead 永不亲自做主线工作、轻量派单最小 worker、Goal 只给长期多轮任务”等规则继续有效。当前系统真相以 [agent-mind-governance.md](../evergreen/agent-mind-governance.md) 为准。
+> **[部分失效（2026-12-21）]** 以下正文为当时历史快照。其中“轻量派单不触发巡检、调度巡检仅对 active+armed 的 Goal 生效、冷却 10 分钟且只报数字”的巡检口径已被 [蜂群并行巡检去掉 Goal 门禁并升级欠饱和提醒](20261221-ADR-插件与治理-蜂群并行巡检去Goal门禁与升级提醒.md) 更新：现行调度巡检对所有 live 且仍在推进的 `a8-swarm` 根会话生效（根 `running`，或根在两次事件之间 idle 但仍有运行中 worker；2026-12-25 进一步更新，见 [蜂群 Lead 改为长生命周期、事件驱动的 Coordinator](20261225-ADR-插件与治理-蜂群长生命周期Coordinator事件循环.md)），不再依赖 Goal 是否存在或处于 active/armed；默认每 3 分钟可重复提醒并按次数升级，只提醒、不自动建任务或启动 worker。其余“Lead 永不亲自做主线工作、轻量派单最小 worker、Goal 只给长期多轮任务”等规则继续有效。当前系统真相以 [agent-mind-governance.md](../evergreen/agent-mind-governance.md) 为准。
 
 ---
 

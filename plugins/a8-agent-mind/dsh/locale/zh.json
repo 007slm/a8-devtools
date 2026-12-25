@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "A8 Agent Mind 治理",
-    "description": "把 a8-agent-mind 的十二个技能与全局红线接入 DeepSeek Harness，并增加仅 DSH 使用的蜂群模式 Agent 预设、看门狗与调度巡检运行时。",
+    "description": "把 a8-agent-mind 的十二个技能与全局红线接入 DeepSeek Harness，并增加仅 DSH 使用的蜂群模式 Lead/Worker 双 Agent 预设、事件驱动 Coordinator 规则、看门狗、调度巡检、在途转向规则与默认关闭的可选工作树隔离。",
     "detail": "docs/DETAIL.md"
   }
 }
