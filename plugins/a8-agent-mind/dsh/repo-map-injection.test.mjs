@@ -200,10 +200,16 @@ test('injects the repo map as an independent section and strips the conflicting 
     '下方是宿主机仓库索引数据',
     '“仓库地图/全局仓库索引”均指本索引，不指 `AGENTS.md`',
     '`AGENTS.md` 是本仓入口/本仓地图',
+    '定位前先看地图说明',
+    '磁盘目录搜索',
+    '候选根目录',
+    '有界搜索并核实路径真实存在',
     '目标在本工作区，先读本仓 `AGENTS.md`',
     '仓库代号→绝对路径',
+    '本索引被截断、未命中或信息过期时',
+    '完整内容或相关详情卡',
     '报告已查全局仓库索引未登记并做最小确认',
-    '不遍历候选仓库',
+    '不盲目遍历未登记仓库',
     '下方相对详情链接相对于来源文件所在目录解析',
   ]) {
     assert.ok(mapText.includes(required), `injected map header should contain: ${required}`)
@@ -306,7 +312,7 @@ test('truncates only the map with an explicit notice when repoMapMaxBytes is exc
   writeFileSync(mapPath, fullText, 'utf8')
   assert.ok(Buffer.byteLength(fullText, 'utf8') > 8000)
 
-  const maxBytes = 2000
+  const maxBytes = 3000
   const host = createHost()
   t.after(() => host.dispose())
   apply(host.ctx, { repoMapFile: mapPath, repoMapMaxBytes: maxBytes })
@@ -526,7 +532,7 @@ test('keeps the real host repos.md original and renders it cleanly when present'
   assert.equal(readFileSync(REAL_REPOS_MAP, 'utf8'), raw)
 })
 
-test('mind rules fit the 20,000-byte limit, route by target location, and keep the Antigravity fallback', () => {
+test('mind rules fit the 20,000-byte limit, route unknown locations through the map first, and keep the Antigravity fallback', () => {
   const raw = readFileSync(rulesFile('rules/mind-rules.md'))
   assert.ok(raw.byteLength <= 20_000, `mind-rules.md is ${raw.byteLength} bytes`)
   const text = raw.toString('utf8')
@@ -534,7 +540,7 @@ test('mind rules fit the 20,000-byte limit, route by target location, and keep t
   assert.ok(!text.includes('先从当前仓库'))
   assert.ok(text.includes('“仓库地图”专指“全局仓库索引”'))
   assert.ok(text.includes('不指 `AGENTS.md`'))
-  for (const phrase of ['目标在本工作区', '目标在其他仓库，或只给仓库代号/业务名', '全局仓库索引未登记', '不遍历候选仓库']) {
+  for (const phrase of ['定位类动作先看地图说明', '地图给候选范围，再做有界搜索', '目标在本工作区', '目标在其他仓库，或只给仓库代号/业务名', '地图截断、未命中或过期时', '全局仓库索引未登记', '不盲目遍历未登记仓库']) {
     assert.ok(text.includes(phrase), `mind-rules.md should contain: ${phrase}`)
   }
   assert.ok(text.includes('DSH 首选系统提示已注入的 `a8-repo-map` 段'))

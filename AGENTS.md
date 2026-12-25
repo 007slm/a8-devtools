@@ -2,7 +2,7 @@
 
 > **系统定位**：a8-devtools 是独立、源码可用的 AI-native 原生开发 Harness / Windows 工程工作台，不是 DeepSeek 或 Antigravity 的官方产品，也没有官方背书。项目把 DeepSeek Harness（DSH）与 Antigravity 作为并列重点支持的两个一等宿主：两者共享同一份 `skills/` 与 `rules/` 真源，各有宿主适配层。Antigravity 侧是原生插件入口（`plugin.json` / `hooks.json` / `config.json`、回合级 `Stop` Hook、`agents/*.md` 子代理、12 个技能与 Sidecar 看板）；DSH 侧是 `dsh/` bundle（`a8-skill-root` 共享技能编目、`a8-mind` 常驻规则与独立的 `a8-repo-map` 全局仓库索引段），并在其上提供只在 DSH 生效的“蜂群模式”（`a8-swarm` Agent preset）及其 runtime（自动开关 Team、看门狗与调度巡检，事件驱动 Coordinator）。
 > **原生底座**：面向 Windows 的原生工程工作台、WinFsp 写时复制文件系统（`cowfs`）、Explorer 角标（`cowlink_overlay`）以及 Hosts 维护、Doctor 诊断、进程内 `:18765` 看板与治理看板等是项目的原生底座，与双宿主适配并重，可独立使用，也直接服务双宿主研发流程。
-> **两级查找与渐进式加载准则**：查找模块、代码或文档时，先查本仓 `AGENTS.md`（本仓入口/本仓地图）、共享 [项目术语表](docs/glossary.md) 与 [验证地图](docs/verify.md)，并按需阅读命中的 `docs/evergreen/` 常青文档（仅在深挖历史背景或排障细节时顺回链打开 `docs/records/`）；目标在其他仓库或只给仓库代号/业务名时，先查全局仓库索引（DSH 首选系统提示已注入的 `a8-repo-map` 段：每个拟议模型步骤读取本机 [`repos.md`](file:///e:/a8-devtools/plugins/a8-agent-mind/repos.md) 原文但不改文件，剥离开头旧标题/引用说明后注入运行时规范头、绝对路径与已登记条目；未注入该段的 Antigravity 按共享规则回退读插件根目录下与 `rules/` 同级的 `repos.md`，运行面未实测；索引未登记就报告并做最小确认，不遍历候选仓库）。
+> **定位先读地图与渐进式加载准则**：查找模块、代码、配置或文档时，准备做磁盘目录搜索、`glob`/`grep`，或查找未知目录、路径、服务实例、运行环境、别名之前，先查本仓 `AGENTS.md`（本仓入口/本仓地图）与全局仓库索引的条目说明，用地图给出的候选根目录再做有界搜索；地图截断/未命中先读完整地图源文件或详情卡。日常从本仓开始，查共享 [项目术语表](docs/glossary.md) 与 [验证地图](docs/verify.md)，并按需阅读命中的 `docs/evergreen/` 常青文档（仅在深挖历史背景或排障细节时顺回链打开 `docs/records/`）；目标在其他仓库或只给仓库代号/业务名时，先查全局仓库索引（DSH 首选系统提示已注入的 `a8-repo-map` 段：每个拟议模型步骤读取本机 [`repos.md`](file:///e:/a8-devtools/plugins/a8-agent-mind/repos.md) 原文但不改文件，剥离开头旧标题/引用说明后注入运行时规范头、绝对路径与已登记条目；未注入该段的 Antigravity 按共享规则回退读插件根目录下与 `rules/` 同级的 `repos.md`，运行面未实测；确实未登记就报告并做最小确认，不盲目遍历未登记仓库）。
 
 ---
 
