@@ -25,15 +25,20 @@ class FakeEvents {
 }
 
 function createAgent(id, preset, root = undefined) {
+  const parentSession = root?.id
   const session = {
     id,
-    header: { origin: root === undefined ? 'main' : 'subagent', agentPreset: preset },
+    header: {
+      origin: root === undefined ? 'main' : 'subagent',
+      agentPreset: preset,
+      ...(parentSession === undefined ? {} : { parentSession }),
+    },
     preset,
   }
   return { id, session, root }
 }
 
-function createHarness({ stallMs = 100_000, tickMs = 60_000 } = {}) {
+function createHarness({ stallMs = 100_000, tickMs = 60_000, maxTeamMembers = 15 } = {}) {
   const events = new FakeEvents()
   const agents = new Map()
   const enabled = new Set()
@@ -43,6 +48,7 @@ function createHarness({ stallMs = 100_000, tickMs = 60_000 } = {}) {
   const errors = []
   const goals = new Map()
   const capacities = new Map()
+  const descendants = []
   let teamHook
   const ctx = {
     logger: {
@@ -73,6 +79,7 @@ function createHarness({ stallMs = 100_000, tickMs = 60_000 } = {}) {
     subagents: {
       rootOf: agent => agent.root ?? agent,
       capacityOf: agent => capacities.get(agent.id) ?? { running: 0, limit: 18 },
+      listDescendants: async () => descendants,
       interrupt(childId, authority) {
         interrupts.push({ childId, authority })
       },
@@ -89,6 +96,7 @@ function createHarness({ stallMs = 100_000, tickMs = 60_000 } = {}) {
     stallMs,
     maxWorkerMs: 1_000_000,
     tickMs,
+    maxTeamMembers,
   })
   return {
     ctx,
@@ -101,6 +109,7 @@ function createHarness({ stallMs = 100_000, tickMs = 60_000 } = {}) {
     errors,
     goals,
     capacities,
+    descendants,
     setTeamHook(hook) {
       teamHook = hook
     },
@@ -117,6 +126,7 @@ test('normalizes the runtime config', () => {
   assert.equal(config.minActiveWorkers, 4)
   assert.equal(config.underuseMs, 120_000)
   assert.equal(config.nudgeCooldownMs, 180_000)
+  assert.equal(config.maxTeamMembers, 15)
   const custom = normalizeRuntimeConfig({ minActiveWorkers: 2, underuseMs: 30_000, nudgeCooldownMs: 45_000 })
   assert.equal(custom.minActiveWorkers, 2)
   assert.equal(custom.underuseMs, 30_000)
@@ -124,6 +134,34 @@ test('normalizes the runtime config', () => {
   assert.throws(() => normalizeRuntimeConfig({ tickMs: 0 }), /tickMs/u)
   assert.throws(() => normalizeRuntimeConfig({ presetId: '' }), /presetId/u)
   assert.throws(() => normalizeRuntimeConfig({ minActiveWorkers: 0 }), /minActiveWorkers/u)
+  assert.throws(() => normalizeRuntimeConfig({ maxTeamMembers: 0 }), /maxTeamMembers/u)
+})
+
+test('team guard rejects new workers at maxTeamMembers, allows roles below the cap, and lets existing roles resume', async () => {
+  const harness = createHarness({ maxTeamMembers: 2 })
+  const root = createAgent('root', 'a8-swarm')
+  harness.agents.set(root.id, root)
+  await harness.events.emit('agent/created', { agent: root, source: 'startup' })
+
+  harness.descendants.push(
+    { kind: 'child', depth: 1, id: 'explorer-code', parentId: root.id, path: 'explorer-code' },
+    { kind: 'child', depth: 1, id: 'builder-core', parentId: root.id, path: 'builder-core' },
+  )
+  const blocked = createAgent('worker-new', 'a8-swarm-worker', root)
+  harness.agents.set(blocked.id, blocked)
+  await assert.rejects(
+    harness.events.emit('agent/created', { agent: blocked, source: 'startup' }),
+    error => error.message.includes('maxTeamMembers=2') && error.message.includes('拒绝新建第 3 个 worker') && error.message.includes('explorer-code、builder-core'),
+  )
+
+  const resumed = createAgent('explorer-code', 'a8-swarm-worker', root)
+  harness.agents.set(resumed.id, resumed)
+  await harness.events.emit('agent/created', { agent: resumed, source: 'resume' })
+
+  harness.descendants.pop()
+  const allowed = createAgent('verifier-tests', 'a8-swarm-worker', root)
+  harness.agents.set(allowed.id, allowed)
+  await harness.events.emit('agent/created', { agent: allowed, source: 'startup' })
 })
 
 test('enables Team mode only for root sessions using the swarm preset', async () => {

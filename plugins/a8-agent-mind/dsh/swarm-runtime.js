@@ -11,6 +11,7 @@ const DEFAULTS = Object.freeze({
   minActiveWorkers: 4,
   underuseMs: 120_000,
   nudgeCooldownMs: 180_000,
+  maxTeamMembers: 15,
 })
 
 const MAX_INTERRUPT_ATTEMPTS = 3
@@ -36,11 +37,44 @@ export function normalizeRuntimeConfig(config = {}) {
   positiveInteger(value.minActiveWorkers, 'minActiveWorkers')
   positiveInteger(value.underuseMs, 'underuseMs')
   positiveInteger(value.nudgeCooldownMs, 'nudgeCooldownMs')
+  positiveInteger(value.maxTeamMembers, 'maxTeamMembers')
   return value
 }
 
 function errorMessage(error) {
   return error instanceof Error ? error.message : String(error)
+}
+
+function logError(logger, message, error = undefined) {
+  if (typeof logger?.error === 'function') {
+    if (error === undefined) logger.error(message)
+    else logger.error(message, error)
+  } else {
+    logger?.warn?.(message)
+  }
+}
+
+function startPolling(owner) {
+  owner.timer = setInterval(() => owner.check(), owner.config.tickMs)
+  owner.timer.unref?.()
+}
+
+function stopPolling(owner) {
+  if (owner.timer !== undefined) {
+    clearInterval(owner.timer)
+    owner.timer = undefined
+  }
+}
+
+function deliverToRoot(root, text, kind) {
+  const message = {
+    id: randomUUID(),
+    role: 'user',
+    content: [{ type: 'text', text }],
+    source: { kind },
+  }
+  if (root.status === 'running') root.inject(message)
+  else root.followup(message)
 }
 
 export class SwarmWatchdog {
@@ -82,33 +116,20 @@ export class SwarmWatchdog {
 
   notifyInterruptFailed(entry, reason) {
     const reasonText = reason === 'stalled' ? '停滞' : '超时'
-    const message = {
-      id: randomUUID(),
-      role: 'user',
-      content: [{
-        type: 'text',
-        text: `【A8 蜂群看门狗】worker ${entry.childId} 因${reasonText}需要停止，但连续 ${entry.interruptAttempts} 次中断失败，可能仍在运行。请检查 team_task_list 和 list_agents，决定重派、缩小范围、换新 worker 或在记录原因后接管。`,
-      }],
-      source: { kind: 'a8-swarm-watchdog' },
-    }
+    const text = `【A8 蜂群看门狗】worker ${entry.childId} 因${reasonText}需要停止，但连续 ${entry.interruptAttempts} 次中断失败，可能仍在运行。请检查 team_task_list 和 list_agents，决定重派、缩小范围、换新 worker 或在记录原因后接管。`
     try {
-      if (entry.root.status === 'running') entry.root.inject(message)
-      else entry.root.followup(message)
+      deliverToRoot(entry.root, text, 'a8-swarm-watchdog')
     } catch (error) {
       this.logger?.warn?.(`[a8-swarm] watchdog could not notify ${entry.root.id} about interrupted ${entry.childId}: ${errorMessage(error)}`)
     }
   }
 
   start() {
-    this.timer = setInterval(() => this.check(), this.config.tickMs)
-    this.timer.unref?.()
+    startPolling(this)
   }
 
   stop() {
-    if (this.timer !== undefined) {
-      clearInterval(this.timer)
-      this.timer = undefined
-    }
+    stopPolling(this)
   }
 
   check(now = this.now()) {
@@ -127,11 +148,7 @@ export class SwarmWatchdog {
         if (entry.interruptAttempts >= MAX_INTERRUPT_ATTEMPTS) {
           entry.interruptState = 'failed'
           entry.interruptReason = 'interrupt_failed'
-          if (typeof this.logger?.error === 'function') {
-            this.logger.error(`[a8-swarm] watchdog failed to interrupt ${entry.childId} after ${entry.interruptAttempts} attempts: ${entry.interruptError}`)
-          } else {
-            this.logger?.warn?.(`[a8-swarm] watchdog failed to interrupt ${entry.childId} after ${entry.interruptAttempts} attempts: ${entry.interruptError}`)
-          }
+          logError(this.logger, `[a8-swarm] watchdog failed to interrupt ${entry.childId} after ${entry.interruptAttempts} attempts: ${entry.interruptError}`)
           this.notifyInterruptFailed(entry, reason)
         } else {
           entry.nextInterruptAt = now + this.config.tickMs * 2 ** (entry.interruptAttempts - 1)
@@ -167,21 +184,15 @@ export class SwarmScheduler {
   }
 
   start() {
-    this.timer = setInterval(() => this.check(), this.config.tickMs)
-    this.timer.unref?.()
+    startPolling(this)
   }
 
   stop() {
-    if (this.timer !== undefined) {
-      clearInterval(this.timer)
-      this.timer = undefined
-    }
+    stopPolling(this)
   }
 
   report(root, error) {
-    const message = `[a8-swarm] scheduler check failed for ${root.id}: ${errorMessage(error)}`
-    if (typeof this.logger?.error === 'function') this.logger.error(message, error)
-    else this.logger?.warn?.(message)
+    logError(this.logger, `[a8-swarm] scheduler check failed for ${root.id}: ${errorMessage(error)}`, error)
   }
 
   runningWorkers(root) {
@@ -237,9 +248,9 @@ export class SwarmScheduler {
     const count = (this.reminders.get(root.id) ?? 0) + 1
     let guidance
     if (count === 1) {
-      guidance = '请先判断：当前工作是否真的不能拆分？逐项找出还能并行的独立工作流（如现场诊断、数据修复、独立验证、文档等）；能拆就立刻派工或补位，用 team_task_create 建任务并用 send_message 激活已有 inactive 专家；确不可拆时，在下一步写明具体 blocked_by、独占写资源或真实串行依赖，不为凑人数硬拆。'
+      guidance = '请先判断：当前工作是否真的不能拆分？逐项找出还能并行的独立工作流（如现场诊断、数据修复、独立验证、文档等）；能拆就立刻派工或补位，用 team_task_create 建任务并用 send_message 唤醒对应职责的原角色（禁止为补并行度新建一次性角色；确无对应角色才按花名册规则新增）；确不可拆时，在下一步写明具体 blocked_by、独占写资源或真实串行依赖，不为凑人数硬拆。'
     } else if (count === 2) {
-      guidance = '并行度未恢复：禁止把现场诊断、数据修复、独立验证、文档等工作全压在单个 worker 上，也禁止 Lead 接管 worker 的实现工作。仍有可拆的独立工作流就立刻派工或补位；确不可拆时，写明具体 blocked_by、独占写资源或真实串行依赖，不为凑人数硬拆。'
+      guidance = '并行度未恢复：禁止把现场诊断、数据修复、独立验证、文档等工作全压在单个 worker 上，也禁止 Lead 接管 worker 的实现工作。仍有可拆的独立工作流就立刻用 send_message 交给对应职责的原角色补位（无对应角色才按花名册规则新增）；确不可拆时，写明具体 blocked_by、独占写资源或真实串行依赖，不为凑人数硬拆。'
     } else {
       guidance = '并行度持续欠饱和：下一条回复必须先给出并行决策，再继续其他工作。明确哪些独立工作流能立刻派工或补位，或逐项写明不可拆的具体 blocked_by、独占写资源或真实串行依赖；禁止把现场诊断、数据修复、独立验证、文档等工作全压在单个 worker 上，也禁止 Lead 接管 worker 的实现工作，不为凑人数硬拆。'
     }
@@ -251,17 +262,43 @@ export class SwarmScheduler {
       '你是事件驱动的常驻协调者：派完工就结束本轮，不用 wait_agent 空等或轮询；用户新消息、worker 完成通知和本巡检会唤醒你。',
       guidance,
     ].join('')
-    const message = {
-      id: randomUUID(),
-      role: 'user',
-      content: [{ type: 'text', text }],
-      source: { kind: 'a8-swarm-scheduler' },
-    }
-    if (root.status === 'running') root.inject(message)
-    else root.followup(message)
+    deliverToRoot(root, text, 'a8-swarm-scheduler')
     this.reminders.set(root.id, count)
     this.nextNudgeAt.set(root.id, now + this.config.nudgeCooldownMs)
     this.logger?.warn?.(`[a8-swarm] scheduler reminder sent to ${root.id}: running ${running}/${capacity.limit}, target ${target}`)
+  }
+}
+
+export class SwarmTeamGuard {
+  constructor({ ctx, config, isSwarmRoot, logger = undefined }) {
+    this.ctx = ctx
+    this.config = config
+    this.isSwarmRoot = isSwarmRoot
+    this.logger = logger
+  }
+
+  async check(child, signal) {
+    let root = child
+    for (let depth = 0; depth < 32; depth += 1) {
+      const parentId = root.session?.header?.parentSession
+      if (parentId === undefined) break
+      const parent = this.ctx.agents.get(parentId)
+      if (parent === undefined) break
+      root = parent
+    }
+    if (root === child || !this.isSwarmRoot(root)) return
+    let rows
+    try {
+      rows = await this.ctx.subagents.listDescendants(root.id, signal)
+    } catch (error) {
+      throw new Error(`[a8-swarm] 无法读取团队花名册，暂不允许新建 worker：${errorMessage(error)}`, { cause: error })
+    }
+    const members = rows.filter(row => row.kind === 'child' && row.depth === 1 && row.id !== child.id)
+    if (members.length < this.config.maxTeamMembers) return
+    const names = members.map(row => row.path ?? row.id).slice(0, 20).join('、')
+    const message = `【A8 蜂群团队守护】蜂群已有 ${members.length} 个成员，达到 maxTeamMembers=${this.config.maxTeamMembers} 上限，拒绝新建第 ${members.length + 1} 个 worker。不要按用户问题或任务新建一次性 worker：先 list_agents 查看现有角色，用 send_message 把任务交给对应职责的原角色（inactive 角色会被唤醒并保留此前上下文与经验）；确需扩充团队时由用户批准调整 maxTeamMembers。现有成员：${names || '无'}`
+    this.logger?.warn?.(`[a8-swarm] team guard rejected new worker under ${root.id}: ${members.length}/${this.config.maxTeamMembers}`)
+    throw new Error(message)
   }
 }
 
@@ -286,6 +323,18 @@ export function apply(ctx, config = {}) {
     if (!swarmRoots.has(agent.id)) swarmRoots.set(agent.id, agent)
   }
 
+  const teamGuard = new SwarmTeamGuard({
+    ctx,
+    config: cfg,
+    logger: ctx.logger,
+    isSwarmRoot: (root) => {
+      if (swarmRoots.has(root.id)) return true
+      if (!isSwarmPreset(root)) return false
+      addRoot(root)
+      return true
+    },
+  })
+
   const dropRoot = (agent) => {
     swarmRoots.delete(agent.id)
     scheduler.forget(agent.id)
@@ -295,9 +344,7 @@ export function apply(ctx, config = {}) {
   }
 
   const reportTeamError = (agent, error) => {
-    const message = `[a8-swarm] could not update Team mode for ${agent.id}: ${errorMessage(error)}`
-    if (typeof ctx.logger?.error === 'function') ctx.logger.error(message, error)
-    else ctx.logger?.warn?.(message)
+    logError(ctx.logger, `[a8-swarm] could not update Team mode for ${agent.id}: ${errorMessage(error)}`, error)
   }
 
   const requestTeam = (agent, desired, signal) => {
@@ -320,8 +367,11 @@ export function apply(ctx, config = {}) {
     return task
   }
 
-  ctx.on('agent/created', async ({ agent, signal }) => {
-    if (agent.session.header.origin === 'subagent') return
+  ctx.on('agent/created', async ({ agent, signal, source }) => {
+    if (agent.session.header.origin === 'subagent') {
+      if (source === 'startup') await teamGuard.check(agent, signal)
+      return
+    }
     if (!isSwarmPreset(agent)) return
     addRoot(agent)
     try {

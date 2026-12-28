@@ -41,6 +41,7 @@ DSH 的 `a8-mind` 行在系统提示里注册两个彼此独立的段，配置�
 - **子代理与事件循环（DSH 原生 + `a8-swarm-worker`）**：`subagent` 启动 worker 后立即返回，worker 默认进入 `a8-swarm-worker` 执行者 preset；worker 完成通知会唤醒空闲的 Lead；`send_message` 对运行中 worker 做下一步注入，`interrupt_agent` 停当前回合，`list_agents` 查看成员。Lead 每次唤醒处理一个事件（用户新消息、worker 完成通知或调度巡检），派完工就结束本轮，不调用 `wait_agent` 空等或轮询。worker 自包含任务 ID、角色、写入范围和验收证据，完成后更新共享任务；其精简 persona 要求直接执行、只改授权写作用域并回报证据，不承担编排。
 - **目标模式（DSH 原生）**：由 Lead 判断任务足够复杂后显式调用 `get_goal` / `create_goal` 创建目标，不是 runtime 自动创建；worker 完成后 Goal Round 自动叫醒 Lead 对照目标和真实证据。
 - **自动开关 Team 与看门狗（插件 runtime）**：`a8-swarm-runtime` 只对 `a8-swarm` 根会话开启 Team，并在切离 preset 时关闭；`SwarmWatchdog` 监测该根下的 subagent 活动，停滞或超时后调用原生 `interrupt`；成功中断由 DSH 自身的 stopped 完成通知唤醒 Lead，看门狗不重复通知；连续 3 次中断失败进入 `interrupt_failed` 时才额外投递 `a8-swarm-watchdog` 失败提醒（根 running 用 `root.inject`，根 idle 用 `root.followup`）。`SwarmScheduler` 调度巡检与看门狗并列常驻在同一 runtime，共用 `tickMs` 与同一份 live 子代理观测（按实际运行中 worker 计数，容量上限取 `capacity.limit`，不把 idle 驻留/被中断占用的槽位当成运行中），不依赖 Goal（详见下文“团队保护与边界”），只提醒，不自动创建任务或启动 worker。
+- **长期团队角色复用与成员上限（`SwarmTeamGuard`）**：Lead persona 把“长期团队与角色复用”列为最高优先级：团队按职责保有 7–15 个稳定角色（轻量任务 1–2 个），同职责后续任务先 `list_agents` 再用 `send_message` 复用原角色（inactive 冷唤醒保留上下文与教训），只有新职责才 `subagent` 新建稳定职责名角色，团队设计不合理时优先调整已有角色职责/提示词。worker persona 也声明自己是长期角色、保留探索/失败/未决项。运行时新增 `maxTeamMembers`（默认 15，`cordis.patch.yml` 显式配置）硬守卫：在 `agent/created` 只对 `origin='subagent'` 且 `source='startup'` 的新建子代理，沿 `session.header.parentSession` 找到 `a8-swarm` 根并读取 `ctx.subagents.listDescendants(root.id, signal)`，统计 `kind='child'`、`depth=1` 且非当前新 child 的既有直接成员；达到上限即抛出含现有成员名、拒绝新建序号与 `send_message` 复用指引的错误，使 `subagent` 工具失败；花名册读取失败带 `cause` 上抛（Fail-Closed）；`source='resume'` 不检查，保证达到上限后仍可冷唤醒已有角色。
 
 ### 它适合什么任务
 
@@ -48,16 +49,16 @@ DSH 的 `a8-mind` 行在系统提示里注册两个彼此独立的段，配置�
 - **轻量派单是默认**：普通问答、代码解释、方案/架构讨论、单文件查阅、只读调查，由 Lead 派 1 个只读 worker 快速调研并给结论，Lead 审查后答复；Lead 不亲自查/答。不建 Team 任务板、不建 Goal、不默认配独立验证/文档/风险审查。
 - **小修由 worker 做**：单点低风险小修（1–2 个文件、行为和验收清晰、无需独立环境复现）由 1 个 worker 实现并自测，Lead 审查；需要独立复现或风险较高时最多加 1 个独立验证者（共 1–2 个）。不建 Goal；Lead 不直接改。只有多文件/多模块、实质行为/契约/权限变更或需要独立复现时，才启动 2–4 个 worker，并成对创建独立验证任务。
 - **不是“每个请求都起一堆 worker”**：简单和复杂的区别是启动的 worker 数量以及是否真的进入目标模式；Lead 按任务证据判断，不为了显得忙、不为了 Deep Research 而堆人。
-- **团队只在确有并行收益时持续补位**：一旦进入多工作流团队，worker 完成、失败或空闲后 Lead 应验收、重派或补下一批；优先复用已有 inactive 专家。剩余工作自然收窄为单实现者/真实串行时就结束并行，不硬凑 4–6 个。
+- **团队只在确有并行收益时持续补位**：一旦进入多工作流团队，worker 完成、失败或空闲后 Lead 应验收、重派或补下一批；先 `list_agents` 按职责匹配，再用 `send_message` 复用已有角色（inactive 角色冷唤醒保留此前上下文、探索与做错的教训），只有新职责才新建稳定角色。剩余工作自然收窄为单实现者/真实串行时就结束并行，不硬凑 4–6 个。
 - **看门狗不算交付并行度**：4–6 个目标只算正在交付实现、独立验证、文档或风险审查的 worker；看门狗/调度巡检是监督资源，不能用一个看门狗把实际只有 3 个交付工作流的队伍凑成“4 个并行”。
-- **Lead 始终是 Coordinator，不亲自干活**：所有调研、分析、实现、文档和验证都派给 worker；Lead 默认在事件循环上等待，派完工结束本轮，用户新消息、worker 完成通知或调度巡检会唤醒它，因此任务执行中途仍可追加工作或改向。用户中途提出独立且写作用域不重叠的新需求时直接新开 worker；依赖正在跑的 worker 时，在 Team 板建带 `blocked_by` 的 pending 任务，前置完成后再派工。修改在跑 worker 时按代价从轻到重选择：`send_message` 下一步注入；`interrupt_agent` 停当前回合后再 `send_message` 唤醒；旧方向整体作废时 `interrupt_agent` 放弃旧 worker，并用 `subagent` 新开干净 worker。当前 DSH 没有给模型用的本地 worker 销毁工具，旧 worker 仍占并发容量；`subagent` 也不接收目录参数、Desktop 默认未挂载 worktree 工具，worker 共享工作区，写作用域重叠的任务仍要串行。中高风险团队任务的首轮单测/复跑由独立验证/文档 worker 出证据，Lead 审查后最终验收与提交；轻量任务由 worker 自答/自测，Lead 不填满主线。只有 worker 全部受阻或失败后才由 Lead 接管并记录原因。
+- **Lead 始终是 Coordinator，不亲自干活**：所有调研、分析、实现、文档和验证都派给 worker；Lead 默认在事件循环上等待，派完工结束本轮，用户新消息、worker 完成通知或调度巡检会唤醒它，因此任务执行中途仍可追加工作或改向。用户中途提出独立且写作用域不重叠的新需求时，先按职责用 `send_message` 复用已有角色，确无对应角色才新建稳定角色；依赖正在跑的 worker 时，在 Team 板建带 `blocked_by` 的 pending 任务，前置完成后再唤醒对应职责角色。修改在跑 worker 时按代价从轻到重选择：`send_message` 下一步注入；`interrupt_agent` 停当前回合后再 `send_message` 唤醒；仅当原角色上下文彻底污染且无法纠正时，才 `interrupt_agent` 放弃旧 worker，并用 `subagent` 新开干净 worker（新 worker 占新的成员名额）。当前 DSH 没有给模型用的本地 worker 销毁工具，旧 worker 仍占并发容量；`subagent` 也不接收目录参数、Desktop 默认未挂载 worktree 工具，worker 共享工作区，写作用域重叠的任务仍要串行。中高风险团队任务的首轮单测/复跑由独立验证/文档 worker 出证据，Lead 审查后最终验收与提交；轻量任务由 worker 自答/自测，Lead 不填满主线。只有 worker 全部受阻或失败后才由 Lead 接管并记录原因。
 
 ### 一次复杂任务怎么走
 
 1. **判断轻量派单还是团队通道**：普通问答、讨论、只读调查和单点低风险小修走轻量派单（Lead 派 1 个 worker，小修可 1–2 个），不建 Team 任务板；只有确实存在多个可并行的独立交付物，或中高风险/多模块变更需要并行时，才建 Team 任务板。走团队时 Lead 再拆出独立工作流、串行依赖和互斥写入范围，写清目标、验收标准、写作用域和 `blocked_by`。
 2. **判断是否进入目标模式**：只有任务本身长期、多阶段、预计需要跨多个自动 Goal Round 或无人值守阶段验收时，才用 `get_goal` 查看并用 `create_goal` 创建目标；目标写用户可验收的完成目标、范围和验收标准。不要因为“有 2 个 worker”“用了 Team”就创建 goal；普通问答、普通并行任务和一轮能验收的团队任务不创建 goal。
 3. **派工**：所有通道 Lead 都不领取实现/研究任务。轻量派单由 Lead 派 1 个只读/实现 worker（小修可到 2 个），派完即结束本轮，由完成通知唤醒后再审查，brief 写明“快速收口、只做必要阅读、不扩成研究报告”；团队通道按独立交付物派实现者，只有中高风险/需要独立复现时才同时派出独立验证者（涉及契约/权限时再派文档同步、只读风险审查），不要默认全配。验证者可以按 `blocked_by` 等实现产物，但测试计划、隔离环境和复现准备应尽早开始。
-4. **运行与守护**：Lead 用任务板、`list_agents`、`send_message` 协调，必要时用 `interrupt_agent` 停止跑偏成员；派完工后结束本轮，由用户新消息、worker 完成通知或调度巡检唤醒，不用 `wait_agent` 空等。看门狗独立处理停滞和超时，失败时有界重试并留下失败状态。只要仍在推进的蜂群根里实际运行中 worker 持续低于并行目标（无论有没有 Goal，根处于空闲但仍有实际运行中 worker 也算；idle 驻留/被中断占槽不算运行中），runtime 的调度巡检都会向 Lead 注入提醒，要求先判断能否再拆、给出并行决策或写明不可拆的具体理由；它只提醒，不自动创建任务或启动 worker，也不扩展到 Standard 会话。
+4. **运行与守护**：Lead 用任务板、`list_agents`、`send_message` 协调，必要时用 `interrupt_agent` 停止跑偏成员；派完工后结束本轮，由用户新消息、worker 完成通知或调度巡检唤醒，不用 `wait_agent` 空等。团队累计成员上限由 `SwarmTeamGuard` 硬守卫（默认 `maxTeamMembers=15`），超限新建会被拒绝并提示先复用已有角色；已有角色冷唤醒不拦截。看门狗独立处理停滞和超时，失败时有界重试并留下失败状态。只要仍在推进的蜂群根里实际运行中 worker 持续低于并行目标（无论有没有 Goal，根处于空闲但仍有实际运行中 worker 也算；idle 驻留/被中断占槽不算运行中），runtime 的调度巡检都会向 Lead 注入提醒，要求先判断能否再拆、给出并行决策或写明不可拆的具体理由；它只提醒，不自动创建任务或启动 worker，也不扩展到 Standard 会话。
 5. **Goal Round 自动复盘**：worker 结束后，根 Agent 空闲时 DSH 自动推进下一轮 Goal Round。Lead 用 `get_goal` 和 `team_task_list` 对照 objective、验收标准和真实测试证据；未达标就继续派任务/worker，不把“做完一轮”当成“完成需求”。
 6. **收尾**：团队任务只有必需任务为 completed 且证据可复核，Lead 才做最终验收、提交并给用户最终答复；中高风险任务的独立验证证据必须通过，低风险小修由实现者自测 + Lead 最终复核。`update_goal complete` 只在目标验收通过后调用；同一阻塞持续达到工具要求的连续轮数（默认 3 轮）才标记 blocked 并写明具体原因。目标模式不替代 Team 任务板。
 
@@ -77,7 +78,7 @@ DSH 的 `a8-mind` 行在系统提示里注册两个彼此独立的段，配置�
 - **可选工作树隔离（默认关闭）**：在启动 DSH 前设置 `A8_SWARM_WORKTREE=1` 并重启 DSH 后，启用 `a8-swarm-worktree` 宿主行与 Lead 的 `enter_worktree`/`exit_worktree`（`A8_SWARM_GIT`、`A8_SWARM_NODE` 可覆盖 Git/node 命令）；Lead 按 `enter_worktree(任务名)` → `subagent`（子代理继承当前目录）→ `exit_worktree` 让 worker 在独立工作树执行。需要支持 `worktree list --porcelain -z` 的现代 Git（本机系统 Git 2.20.1 不兼容，实测 GitHub Desktop 自带 Git 2.47.3 + `danger-full-access` 通过，`workspace-write` 可能受 Windows ACL 限制）；DSH worktree 运行时不自动合并/清理分支，默认关闭时工具不可见。
 - 目标模式的复杂度判断是 Lead 的语义判断，不是 runtime 硬门禁；DSH 也没有独立评估器，因此可能误判简单或长期任务。创建条件已写进 persona，锚定“是否长期多阶段/需要多轮自动续行”，不再以 worker 数量或“用了 Team”作为依据。
 - `max_goal_rounds` 据当前文档口径缺省为 256（以所用 DSH 版本为准），是自动续行上限，不是 token/时间预算；需要严格预算时应在创建 goal 时显式设置或在 DSH 层另加策略。
-- Lead 的“轻量派单 / 团队通道 / 永不做主线工作”判断、独立验证按需、Goal 只给长期任务、事件循环（不调用 `wait_agent` 空等）以及在途转向模式选择目前是 persona 提示词纪律，调度巡检升级也只是提醒，不是工具层强制；巡检可能出现在确属串行或轻量的小任务上，只要 Lead 写明具体不可拆理由即可，不算违规。当前 DSH 不提供模型可用的本地 worker 销毁工具，也没有给 `subagent` 传工作目录的参数；如真实会话仍出现普通问题被扩成 Deep Research、Lead 自己干活、长期用 `wait_agent` 占着主线或并发写冲突，优先检查 worker 派单 brief 与 Goal 门槛，再评估 DSH 是否新增对应控制面。
+- Lead 的“轻量派单 / 团队通道 / 永不做主线工作”判断、独立验证按需、Goal 只给长期任务、事件循环（不调用 `wait_agent` 空等）、在途转向模式与同职责复用哪个角色目前仍是 persona 提示词纪律，调度巡检升级也只是提醒，不是工具层强制；团队累计成员上限已由 `SwarmTeamGuard` 硬强制（`maxTeamMembers` 默认 15），但硬守卫只保证总人数不越界，不能让模型在未达上限时自动选择正确角色。巡检可能出现在确属串行或轻量的小任务上，只要 Lead 写明具体不可拆理由即可，不算违规。当前 DSH 不提供模型可用的本地 worker 销毁工具，也没有给 `subagent` 传工作目录的参数；如真实会话仍出现普通问题被扩成 Deep Research、Lead 自己干活、长期用 `wait_agent` 占着主线、按问题换人导致角色上下文不积累或并发写冲突，优先检查 worker 派单 brief 与 Goal 门槛，再评估 DSH 是否新增对应控制面。
 
 更细的安装、验证与故障边界见 [DSH 详细说明](dsh/docs/DETAIL.md)。
 
